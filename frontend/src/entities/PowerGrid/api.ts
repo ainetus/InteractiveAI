@@ -34,3 +34,83 @@ export async function applyRecommendation(data: Action<'PowerGrid'>) {
     throw err
   }
 }
+
+/** The decision point the operator can go back to, if any (see the simulator's branching) */
+export type RewindStatus = {
+  available: boolean
+  decision: null | {
+    decision: number
+    step: number
+    context_date: string
+    trigger: string[]
+    /** Trials made so far at this decision point; the last one is running */
+    trials: number
+  }
+}
+
+/** What a trial led to, over its own branch or over the fixed horizon */
+export type TrialMetrics = {
+  steps: number
+  max_rho: number
+  overload_steps: number
+  max_lines_disconnected: number
+  game_over: boolean
+  game_over_step: number | null
+  last_step: number | null
+}
+
+export type PowerGridTrials = {
+  horizon_steps: number
+  decisions: {
+    decision: number
+    step: number
+    context_date: string
+    trigger: string[]
+    status: string
+    trials: {
+      trial: number
+      recommendation: { summary: string; is_do_nothing: boolean }
+      applied_at: string
+      ended_by: 'running' | 'rewind' | 'next_decision'
+      incidents: number
+      branch: TrialMetrics
+      horizon: TrialMetrics
+    }[]
+  }[]
+}
+
+const simulator = () => import.meta.env.VITE_POWERGRID_SIMU
+
+/** False when the frontend is built without the PowerGrid simulator */
+export function hasSimulator() {
+  const base = simulator()
+  return !!base && base !== 'false'
+}
+
+/**
+ * A read polled every few seconds: plain fetch rather than the http client,
+ * whose every request blinks the navbar's request indicator and whose errors
+ * open a modal - a simulator that is not running is not the operator's problem.
+ * undefined when it cannot be read.
+ */
+async function poll<T>(path: string): Promise<T | undefined> {
+  try {
+    const response = await fetch(simulator() + path, { signal: AbortSignal.timeout(4000) })
+    return response.ok ? ((await response.json()) as T) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function getRewindStatus() {
+  return poll<RewindStatus>('/api/v1/rewind')
+}
+
+export function getTrials() {
+  return poll<PowerGridTrials>('/api/v1/trials')
+}
+
+/** Back to the last decision point where a recommendation was applied */
+export function rewind() {
+  return http.post<RewindStatus & { message: string }>(simulator() + '/api/v1/rewind')
+}

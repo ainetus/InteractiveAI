@@ -5,7 +5,7 @@
       <Notification
         :criticality="card.data.criticality"
         class="flex-1"
-        :class="{ active: appStore._card?.id === card.id }"
+        :class="{ active: appStore._card?.id === card.id, abandoned: isAbandoned(card) }"
         @click.stop="selected(card)">
         <template #outer>
           <aside><slot name="outer" :card></slot></aside>
@@ -79,6 +79,11 @@ const children = computed(() =>
     .cards(props.card.entityRecipients[0], props.hasBeenAcknowledged)
     .filter((card) => card.data.parent_event_id === props.card.processInstanceId)
 )
+
+/** An event of a branch the operator went back from (PowerGrid trials): shown greyed out */
+function isAbandoned(card: Card<E>) {
+  return (card.data.metadata as { branch_status?: string } | undefined)?.branch_status === 'abandoned'
+}
 
 function selected(card: Card<E>) {
   if (props.selection) props.selection(card)

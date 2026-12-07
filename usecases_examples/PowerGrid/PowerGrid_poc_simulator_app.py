@@ -9,7 +9,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from app.models.Communicate import Communicate
 from app.models.Simulator import Simulator
 from app.models.recommendation_store import store as recommendation_store
-from config.config import logging, set_pause
+from config.config import logging, set_pause, request_rewind
 
 
 app = Flask(__name__, template_folder='app/templates')
@@ -253,6 +253,35 @@ def send_act():
     act_dict = recommendation_store.pop()
     logging.info("Recommendation served via GET: %s", json.dumps(act_dict))
     return jsonify(act_dict)
+
+
+
+@app.route('/api/v1/rewind', methods=['GET'])
+def rewind_status():
+    """Whether the operator can go back to the last decision point, and which one."""
+    return jsonify(simu.branches.status())
+
+
+@app.route('/api/v1/rewind', methods=['POST'])
+def rewind():
+    """Go back to the last decision point where a recommendation was applied.
+
+    The simulation loop carries it out: the events published since are marked
+    abandoned in InteractiveAI, and the incident comes back for another trial.
+    """
+    status = simu.branches.status()
+    if not status["available"]:
+        return jsonify({"message": "No decision point to go back to", **status}), 409
+    request_rewind()
+    logging.info("Rewind requested from InteractiveAI: back to step %s",
+                 status["decision"]["step"])
+    return jsonify({"message": "Going back to the last decision point", **status}), 202
+
+
+@app.route('/api/v1/trials', methods=['GET'])
+def trials():
+    """Every decision point with its trials and what each one led to."""
+    return jsonify(simu.branches.to_dict())
 
 
 if __name__ == '__main__':

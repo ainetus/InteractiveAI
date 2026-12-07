@@ -1,10 +1,11 @@
 import { fetchCognitiveSnapshot } from '@/api/cognitive'
 import type { CognitiveFactorEntry, CognitiveSnapshot } from '@/api/cognitive'
+import type { PowerGridTrials, TrialMetrics } from '@/entities/PowerGrid/api'
 import type { Trace } from '@/types/services'
 import { hasCognitiveConsent } from '@/utils/consent'
 
 type ExportFormat = 'json' | 'csv'
-type SessionStep = Trace['step'] | 'FEEDBACK' | 'RECOMMENDATIONS'
+type SessionStep = Trace['step'] | 'FEEDBACK' | 'RECOMMENDATIONS' | 'REWIND'
 
 type StoredTrace = {
   date: string
@@ -30,6 +31,11 @@ type TraceSession = {
   agentChoice?: AgentChoice
   /** How Railway recommendations are presented, chosen by the operator at the start of the session. */
   railwayMode?: RailwayMode
+  /**
+   * PowerGrid: the decision points the operator went back to, with what each
+   * trial led to - as last read from the simulator, which measures them.
+   */
+  powergridTrials?: PowerGridTrials
 }
 
 /** Railway: the experts' ranking, sorted on a KPI, or sorted on a KPI under a threshold */
@@ -503,6 +509,7 @@ function stepBadge(step: string): string {
     ASKFORHELP: '#d97706',
     FEEDBACK: '#7c3aed',
     RECOMMENDATIONS: '#0ea5e9',
+    REWIND: '#475569',
     AWARD: '#059669',
     SOLUTION: '#0891b2'
   }
@@ -519,6 +526,68 @@ function feedbackLabel(data: unknown): string {
   if (action === 'downvote_recommendation') return '<span style="color:#dc2626">&#10007; Downvoted</span> — ' + escapeHtml(rec)
   if (action === 'dismiss_kpi') return '<span style="color:#6b7280">Dismissed KPI</span>'
   return escapeHtml(action) + (rec ? ' — ' + escapeHtml(rec) : '')
+}
+
+function rewindLabel(data: unknown): string {
+  const d = asRecord(data)
+  return (
+    '&#8630; Back to the decision point of step <b>' + escapeHtml(safeValue(d.decision_step)) + '</b>' +
+    ' &middot; trial ' + escapeHtml(safeValue(d.from_trial)) + ' abandoned, trial ' +
+    escapeHtml(safeValue(d.to_trial)) + ' starts'
+  )
+}
+
+/** One metric of a trial, as a table cell: the load as a percentage, game over in red. */
+function trialMetricsCells(metrics: TrialMetrics): string {
+  const cell = (value: string) => '<td style="padding:4px 8px;border-top:1px solid #e5e7eb;text-align:center">' + value + '</td>'
+  return (
+    cell(String(metrics.steps)) +
+    cell((metrics.max_rho * 100).toFixed(1) + ' %') +
+    cell(String(metrics.overload_steps)) +
+    cell(String(metrics.max_lines_disconnected)) +
+    cell(metrics.game_over ? '<b style="color:#dc2626">step ' + escapeHtml(safeValue(metrics.game_over_step)) + '</b>' : 'no')
+  )
+}
+
+/**
+ * PowerGrid trials, one table per decision point the operator went back to:
+ * what each recommendation led to over its own branch (until the operator went
+ * back or decided again) and over the same fixed horizon for all.
+ */
+function trialsHtml(trials: PowerGridTrials | undefined, traces: StoredTrace[]): string {
+  const decisions = trials?.decisions.filter((decision) => decision.trials.length > 1) ?? []
+  if (!decisions.length) return ''
+  // The recommendation's title is known to the UI only: from the AWARD traces
+  const titles: Record<string, string> = {}
+  for (const trace of traces) {
+    const d = asRecord(trace.data)
+    if (trace.step === 'AWARD' && d.decision_step !== undefined && d.trial !== undefined)
+      titles[d.decision_step + '/' + d.trial] = typeof d.title === 'string' ? d.title : ''
+  }
+  const ended: Record<string, string> = { running: 'kept', next_decision: 'kept', rewind: 'abandoned' }
+  const head = (label: string, span = 1) => '<th colspan="' + span + '" style="padding:4px 8px;font-size:12px;color:#6b7280;font-weight:600">' + label + '</th>'
+  const metricHeads = head('Steps') + head('Max load') + head('Overload steps') + head('Lines out (max)') + head('Game over')
+  let html = '<h2>Trials by decision point</h2>'
+  for (const decision of decisions) {
+    html += '<div class="card">'
+    html += '<h3>Decision point at step ' + decision.step + ' <span class="tag">' + decision.trials.length + ' trials</span></h3>'
+    if (decision.trigger.length) html += '<div style="font-size:13px;color:#6b7280;margin-bottom:8px">' + escapeHtml(decision.trigger.join(' · ')) + '</div>'
+    html += '<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px;width:100%">'
+    html += '<tr>' + head('') + head('') + head('') + head('Branch (until going back or deciding again)', 5) + head('Fixed horizon: ' + trials!.horizon_steps + ' steps', 5) + '</tr>'
+    html += '<tr>' + head('Trial') + head('Recommendation') + head('Outcome') + metricHeads + metricHeads + '</tr>'
+    for (const trial of decision.trials) {
+      const title = titles[decision.step + '/' + trial.trial] || trial.recommendation.summary.split('\n')[0]
+      const outcome = ended[trial.ended_by] ?? trial.ended_by
+      html += '<tr>'
+      html += '<td style="padding:4px 8px;border-top:1px solid #e5e7eb;text-align:center"><b>' + trial.trial + '</b></td>'
+      html += '<td style="padding:4px 8px;border-top:1px solid #e5e7eb">' + escapeHtml(safeValue(title)) + (trial.recommendation.is_do_nothing ? ' <span class="tag">Do nothing</span>' : '') + '</td>'
+      html += '<td style="padding:4px 8px;border-top:1px solid #e5e7eb;color:' + (outcome === 'abandoned' ? '#6b7280' : '#059669') + '">' + escapeHtml(outcome) + '</td>'
+      html += trialMetricsCells(trial.branch) + trialMetricsCells(trial.horizon)
+      html += '</tr>'
+    }
+    html += '</table></div></div>'
+  }
+  return html
 }
 
 /** Max character length for a single value rendered in the HTML summary. */
@@ -741,6 +810,8 @@ function buildHtmlSummary(
   html += '<div class="kpi-box"><div class="value">' + formatMeanStd(kpis.avg_human_decision_time_ms, kpis.std_human_decision_time_ms) + '</div><div class="label">Average Human Response Time' + decisionCount + '</div></div>'
   html += '</div>'
 
+  html += trialsHtml(session.powergridTrials, session.traces)
+
   // Per-event details
   html += '<h2>Event Details</h2>'
   for (let ei = 0; ei < events.length; ei++) {
@@ -791,6 +862,8 @@ function buildHtmlSummary(
         html += stepBadge(inter.step) + ' <span class="time">' + formatTime(inter.date) + '</span>'
         if (inter.step === 'FEEDBACK') {
           html += '<div style="margin-top:2px;font-size:13px">' + feedbackLabel(inter.data) + '</div>'
+        } else if (inter.step === 'REWIND') {
+          html += '<div style="margin-top:2px;font-size:13px">' + rewindLabel(inter.data) + '</div>'
         } else if (inter.step === 'AWARD') {
           html += awardHtml(inter)
         }
@@ -915,6 +988,14 @@ export function sessionRailwayMode(): RailwayMode | undefined {
 export function setSessionRailwayMode(mode: RailwayMode) {
   const session = loadSession() ?? createSession()
   session.railwayMode = mode
+  saveSession(session)
+}
+
+/** PowerGrid: keeps the trials as the simulator measures them, for the export. */
+export function setSessionPowerGridTrials(trials: PowerGridTrials) {
+  const session = loadSession()
+  if (!session) return
+  session.powergridTrials = trials
   saveSession(session)
 }
 
@@ -1085,6 +1166,7 @@ export function exportTraceSession(format: ExportFormat = 'json', options: Expor
       endedAt,
       ...(session.agentChoice && { agents: session.agentChoice.names }),
       ...(session.railwayMode && { railwayMode: session.railwayMode }),
+      ...(session.powergridTrials?.decisions.length && { trials: session.powergridTrials }),
       kpis,
       traces: structured
     },

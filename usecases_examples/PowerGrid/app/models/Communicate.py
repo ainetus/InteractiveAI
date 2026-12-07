@@ -1,3 +1,4 @@
+import copy
 import logging
 import toml
 import json
@@ -5,7 +6,7 @@ import requests
 import time
 from datetime import datetime, timedelta
 import numpy as np
-from config.config import logging, set_pause, get_pause_status
+from config.config import logging, set_pause, get_pause_status, rewind_requested
 from app.models.recommendation_store import store as recommendation_store
 
 class Communicate:
@@ -25,6 +26,11 @@ class Communicate:
         self.list_of_issues = {}
         self.act_dict = {}
         self.payload = {}
+        # Every event sent to InteractiveAI, in order: {"id_event", "step", "payload"}.
+        # What was published since a decision point is what a rewind abandons.
+        self.published_log = []
+        # Added to the data of the events sent: {"decision_step", "trial"} (see branching)
+        self.trial_tag = None
 
         # Load parameters from configuration file
         self.load_config()
@@ -264,6 +270,57 @@ class Communicate:
             logging.info(
                 "Failed to send context: connection with InteractiveAI failed.")
 
+    def branch_state(self):
+        """The part of this object's state that a rewind has to restore (see branching)."""
+        return {
+            "push_step": self.push_step,
+            "list_of_issues": copy.deepcopy(self.list_of_issues),
+            "payload": copy.deepcopy(self.payload),
+            "act_dict": copy.deepcopy(self.act_dict),
+            "trial_tag": copy.deepcopy(self.trial_tag),
+            "published": len(self.published_log),
+        }
+
+    def restore_branch_state(self, state):
+        """Puts back a state from branch_state(); forgets what was published since."""
+        self.push_step = state["push_step"]
+        self.list_of_issues = copy.deepcopy(state["list_of_issues"])
+        self.payload = copy.deepcopy(state["payload"])
+        self.act_dict = copy.deepcopy(state["act_dict"])
+        self.trial_tag = copy.deepcopy(state["trial_tag"])
+        del self.published_log[state["published"]:]
+
+    def mark_abandoned(self, entries):
+        """Greys out in InteractiveAI the events of a branch the operator went back from.
+
+        Each event is published again with criticality ND and branch_status
+        "abandoned". One the replay publishes again becomes active again.
+        """
+        latest = {}
+        for entry in entries:
+            if entry["id_event"]:
+                latest[entry["id_event"]] = entry["payload"]
+        if not latest or not self.cab_api_on:
+            return
+        url = self.cab_url + self.outputs_config['Outputs']['Events']['event_port']
+        headers = {
+            'Authorization': f"Bearer {self.acces_token}",
+            'Content-Type': 'application/json'
+        }
+        for id_event, payload in latest.items():
+            abandoned = copy.deepcopy(payload)
+            abandoned["criticality"] = "ND"
+            abandoned["data"]["branch_status"] = "abandoned"
+            try:
+                response = requests.request("POST", url, headers=headers,
+                                            data=json.dumps(abandoned), timeout=15)
+                response.raise_for_status()
+                logging.info("Event marked abandoned in InteractiveAI: %s (%s)",
+                             abandoned["title"], id_event)
+            except Exception as e:
+                logging.error(e)
+                logging.info("Could not mark the event abandoned: %s", abandoned["title"])
+
     def send_payload_and_store_it(self, payload, obs, scn_first_step):
         """
         Sends the payload to the InteractiveAI API and stores it locally.
@@ -281,6 +338,8 @@ class Communicate:
                     if self.payload["title"] in self.list_of_issues:
                         value = self.list_of_issues[self.payload["title"]]
                         self.payload["start_date"] = value["start_date"]
+                    if self.trial_tag:
+                        self.payload["data"].update(self.trial_tag)
             except Exception as e:
                 logging.error(e)
 
@@ -301,6 +360,15 @@ class Communicate:
                     # logging.info("FULL EVENT : %s", self.payload)
                     # print(response.text)
                     response.raise_for_status()
+                    try:
+                        id_event = response.json().get("id_event")
+                    except ValueError:
+                        id_event = None
+                    self.published_log.append({
+                        "id_event": id_event,
+                        "step": int(obs.current_step),
+                        "payload": copy.deepcopy(self.payload),
+                    })
                 text = self.payload["title"]
 
                 if self.cab_api_on is True:
@@ -580,9 +648,12 @@ class Communicate:
                     time.sleep(1)
                     yield f"data: {json.dumps({'div': 'simulation-state', 'content': 'paused'})}\n\n"
                     set_pause(True)
-                    while get_pause_status():
+                    while get_pause_status() and not rewind_requested():
                         yield ": keepalive\n\n"
                         time.sleep(1)
+                    if rewind_requested():
+                        # The operator went back to the last decision point instead
+                        return
                     yield f"data: {json.dumps({'div': 'simulation-state', 'content': 'running'})}\n\n"
                 else:
                     message = {
@@ -598,9 +669,12 @@ class Communicate:
                     time.sleep(1)
                     yield f"data: {json.dumps({'div': 'simulation-state', 'content': 'paused'})}\n\n"
                     set_pause(True)
-                    while get_pause_status():
+                    while get_pause_status() and not rewind_requested():
                         yield ": keepalive\n\n"
                         time.sleep(1)
+                    if rewind_requested():
+                        # The operator went back to the last decision point instead
+                        return
                     yield f"data: {json.dumps({'div': 'simulation-state', 'content': 'running'})}\n\n"
                 # The recommendation is delivered to this same process via the
                 # POST /api/v1/recommendations endpoint and held in a shared

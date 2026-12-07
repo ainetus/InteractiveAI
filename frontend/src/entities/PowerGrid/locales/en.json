@@ -30,5 +30,11 @@
   "PowerGrid.agents.choice.all": "All agents",
   "PowerGrid.agents.choice.start": "Start the session",
   "PowerGrid.agents.waiting": "Waiting for one more agent… | Waiting for {count} more agents…",
-  "PowerGrid.agents.failed": "One agent did not answer | {count} agents did not answer"
+  "PowerGrid.agents.failed": "One agent did not answer | {count} agents did not answer",
+  "PowerGrid.rewind.button": "Back to the decision point",
+  "PowerGrid.rewind.hint": "Trial {trial} of the decision point of step {step} is running. You can go back to try another recommendation.",
+  "PowerGrid.rewind.confirm": "Go back to the decision point of step {step}? The incidents raised since will be marked abandoned, and the incident will come back for trial {next}.",
+  "PowerGrid.rewind.done": "Back to step {step}: the incident will come back in a moment for trial {next}.",
+  "PowerGrid.trial.badge": "Trial {trial}",
+  "PowerGrid.trial.abandoned": "Abandoned · trial {trial}"
 }

@@ -16,9 +16,24 @@
     :selection="
       (card) => {
         card.read = true
-        appStore._card = card.severity === 'INFORMATION' ? undefined : card
+        // An abandoned trial's event is only there to be seen
+        appStore._card =
+          card.severity === 'INFORMATION' || card.data.metadata.branch_status === 'abandoned'
+            ? undefined
+            : card
       }
     ">
+    <template #title="{ card }">
+      {{ card.titleTranslated }}
+      <span
+        v-if="card.data.metadata.branch_status === 'abandoned'"
+        class="powergrid-trial abandoned">
+        {{ $t('PowerGrid.trial.abandoned', { trial: card.data.metadata.trial ?? 1 }) }}
+      </span>
+      <span v-else-if="(card.data.metadata.trial ?? 1) > 1" class="powergrid-trial">
+        {{ $t('PowerGrid.trial.badge', { trial: card.data.metadata.trial }) }}
+      </span>
+    </template>
     <template #severity>Safety</template>
     <template #icon="{ card }">
       <Zap
@@ -58,3 +73,21 @@ const FILTER: Criticality[] = ['HIGH', 'MEDIUM', 'LOW', 'ND']
 
 const appStore = useAppStore()
 </script>
+<style lang="scss">
+.powergrid-trial {
+  display: inline-block;
+  margin-left: calc(var(--unit) * 0.5);
+  padding: 0 calc(var(--unit) * 0.75);
+  border-radius: var(--radius-circular);
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: middle;
+  color: var(--color-text-inverted);
+  background: var(--color-primary);
+
+  &.abandoned {
+    color: var(--color-text);
+    background: var(--color-grey-300);
+  }
+}
+</style>

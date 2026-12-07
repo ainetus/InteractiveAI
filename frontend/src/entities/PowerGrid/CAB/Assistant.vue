@@ -69,9 +69,25 @@
         </template>
       </Recommendations>
     </Default>
+    <!-- Back to the last decision point, to try another recommendation -->
+    <div v-if="rewindStatus?.available && rewindStatus.decision" class="powergrid-rewind">
+      <p>
+        {{
+          $t('PowerGrid.rewind.hint', {
+            step: rewindStatus.decision.step,
+            trial: rewindStatus.decision.trials
+          })
+        }}
+      </p>
+      <Button color="secondary" :disabled="rewinding" @click="confirmRewind">
+        <Undo2 :size="16" />
+        {{ $t('PowerGrid.rewind.button') }}
+      </Button>
+    </div>
   </section>
 </template>
 <script setup lang="ts">
+import { Undo2 } from 'lucide-vue-next'
 import { computed, onBeforeMount, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -81,7 +97,14 @@ import Button from '@/components/atoms/Button.vue'
 import Default from '@/components/organisms/CAB/Assistant.vue'
 import Event from '@/components/organisms/CAB/Assistant/Event.vue'
 import Recommendations from '@/components/organisms/CAB/Assistant/Recommendations.vue'
-import { applyRecommendation } from '@/entities/PowerGrid/api'
+import {
+  applyRecommendation,
+  getRewindStatus,
+  getTrials,
+  hasSimulator,
+  rewind,
+  type RewindStatus
+} from '@/entities/PowerGrid/api'
 import AgentChoice from '@/entities/PowerGrid/CAB/AgentChoice.vue'
 import { useAppStore } from '@/stores/app'
 import { useCardsStore } from '@/stores/cards'
@@ -90,8 +113,10 @@ import type { Entity } from '@/types/entities'
 import type { Agent, Recommendation } from '@/types/services'
 import {
   type AgentChoice as SessionAgentChoice,
+  recordTraceForSession,
   sessionAgentChoice,
-  setSessionAgentChoice
+  setSessionAgentChoice,
+  setSessionPowerGridTrials
 } from '@/utils/traceSessionExport'
 
 const route = useRoute()
@@ -260,8 +285,10 @@ async function onSelection(selected: any) {
   )
   console.info('[PowerGrid][apply] action to send (selected.actions[0]):', selected?.actions?.[0])
   console.info('[PowerGrid][apply] active card id:', appStore.card('PowerGrid')?.id)
+  // The trial of the decision point it is applied at, to compare trials afterwards
+  const metadata = appStore.card('PowerGrid')?.data.metadata
   sendTrace({
-    data: selected,
+    data: { ...selected, decision_step: metadata?.decision_step, trial: metadata?.trial },
     use_case: route.params.entity as Entity,
     step: 'AWARD'
   })
@@ -311,6 +338,72 @@ function confirmDoNothing() {
   })
 }
 
+/**
+ * Going back to the last decision point: the simulator restores the grid as it
+ * was when the operator was asked to decide, greys out the events raised since
+ * ("abandoned") and raises the incident again for another trial. Its state is
+ * polled: a recommendation applied from here only becomes a trial once the
+ * simulation resumes, and the trials' measures keep changing as it runs.
+ */
+const rewindStatus = ref<RewindStatus>()
+const rewinding = ref(false)
+let rewindPoll: ReturnType<typeof setInterval> | undefined
+
+async function refreshRewind() {
+  const status = await getRewindStatus()
+  if (!status) return
+  rewindStatus.value = status
+  // Kept with the session for its export
+  const trials = await getTrials()
+  if (trials) setSessionPowerGridTrials(trials)
+}
+
+onBeforeMount(() => {
+  if (!hasSimulator()) return
+  refreshRewind()
+  rewindPoll = setInterval(refreshRewind, 5000)
+})
+onBeforeUnmount(() => clearInterval(rewindPoll))
+
+function confirmRewind() {
+  const decision = rewindStatus.value?.decision
+  if (!decision) return
+  appStore.addModal({
+    data: t('PowerGrid.rewind.confirm', { step: decision.step, next: decision.trials + 1 }),
+    type: 'choice',
+    callback: async (confirmed) => {
+      if (!confirmed) return
+      rewinding.value = true
+      try {
+        await rewind()
+        recordTraceForSession({
+          use_case: 'PowerGrid',
+          step: 'REWIND',
+          date: new Date().toISOString(),
+          data: {
+            decision_step: decision.step,
+            trigger: decision.trigger,
+            from_trial: decision.trials,
+            to_trial: decision.trials + 1
+          }
+        })
+        // The incident comes back as the simulator replays the step
+        appStore._card = undefined
+        appStore.tab.assistant = 0
+        appStore.addModal({
+          data: t('PowerGrid.rewind.done', { step: decision.step, next: decision.trials + 1 }),
+          type: 'info'
+        })
+      } catch {
+        // The http plugin has shown the error (e.g. no decision point any more)
+      } finally {
+        rewinding.value = false
+        refreshRewind()
+      }
+    }
+  })
+}
+
 function primaryAction() {
   sendTrace({
     data: { id: appStore.card('PowerGrid')!.id },
@@ -334,6 +427,26 @@ table {
 
   .active {
     background-color: var(--color-grey-300);
+  }
+}
+
+.powergrid-rewind {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  margin-top: var(--spacing-1);
+  padding: var(--spacing-1);
+  border: 1px dashed var(--color-grey-400);
+  border-radius: var(--radius-medium);
+  font-size: 0.875rem;
+  color: var(--color-grey-600);
+
+  .cab-button,
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--unit) * 0.5);
   }
 }
 

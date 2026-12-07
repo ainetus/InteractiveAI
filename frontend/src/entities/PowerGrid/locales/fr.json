@@ -30,5 +30,11 @@
   "PowerGrid.agents.choice.all": "Tous les agents",
   "PowerGrid.agents.choice.start": "Démarrer la session",
   "PowerGrid.agents.waiting": "En attente d'un agent… | En attente de {count} agents…",
-  "PowerGrid.agents.failed": "Un agent n'a pas répondu | {count} agents n'ont pas répondu"
+  "PowerGrid.agents.failed": "Un agent n'a pas répondu | {count} agents n'ont pas répondu",
+  "PowerGrid.rewind.button": "Revenir au point de décision",
+  "PowerGrid.rewind.hint": "Essai {trial} du point de décision du pas {step} en cours. Vous pouvez revenir en arrière pour essayer une autre recommandation.",
+  "PowerGrid.rewind.confirm": "Revenir au point de décision du pas {step} ? Les incidents survenus depuis seront marqués abandonnés, et l'incident réapparaîtra pour l'essai {next}.",
+  "PowerGrid.rewind.done": "Retour au pas {step} : l'incident va réapparaître dans un instant pour l'essai {next}.",
+  "PowerGrid.trial.badge": "Essai {trial}",
+  "PowerGrid.trial.abandoned": "Abandonné · essai {trial}"
 }

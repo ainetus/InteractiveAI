@@ -130,6 +130,28 @@ To run the simulation, you will need the following credentials:
 These credentials are created by the InteractiveAI platform. The PowerGrid's simulator only requests access to the InteractiveAI platform server using these credentials.
 
 
+## 2.5 Going back to a decision point (trials)
+
+When the grid needs the operator, the simulation pauses and waits for a
+recommendation from InteractiveAI: a *decision point*. Once a recommendation is
+applied (and the simulation resumed with "Resume"), the operator can go back to
+that decision point from InteractiveAI and try another recommendation - each
+try is a *trial*, and the trials can be compared afterwards.
+
+- `GET /api/v1/rewind`: whether a decision point can be gone back to, and which.
+- `POST /api/v1/rewind`: go back to the last decision point where a
+  recommendation was applied. The events published since are marked
+  `branch_status: "abandoned"` (greyed out in InteractiveAI) and the incident is
+  raised again for the next trial. Also possible after a game over: the
+  simulation then waits instead of ending.
+- `GET /api/v1/trials`: every decision point with its trials, each measured
+  over its own branch and over a fixed horizon of 24 steps (2 h).
+
+Only the last decision point can be gone back to: an earlier one is final once
+a later recommendation has been applied. Events carry `decision_step` and
+`trial` in their data. See `app/models/branching.py`.
+
+
 # 3 Project Structure
 
 ## 3.1 Main Directories

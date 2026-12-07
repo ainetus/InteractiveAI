@@ -50,6 +50,17 @@ withDefaults(
   }
 }
 
+// An event of a branch the operator went back from (NotificationTreeNode sets
+// `abandoned`): still there to be seen, but plainly out of play
+.cab-notification.abandoned {
+  opacity: 0.55;
+  filter: grayscale(1);
+  cursor: default;
+  .cab-card-inner {
+    border-style: dashed;
+  }
+}
+
 // The incident being handled (NotificationTreeNode sets `active`): stands out
 // from the others, so the operator still knows which one is open. The outline
 // is drawn inside the card, the scrolling list would clip it otherwise.

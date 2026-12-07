@@ -12,7 +12,10 @@ import json
 import matplotlib
 matplotlib.use('agg')
 from app.models.Listener import Listener
-from config.config import logging, set_pause, get_pause_status
+from config.config import (logging, set_pause, get_pause_status,
+                           rewind_requested, clear_rewind)
+from app.models.branching import BranchBook, LoopState, evaluate_horizon
+from app.models.recommendation_store import store as recommendation_store
 from app.models.utils import (create_observation_image, get_alert_lines, search_chronic_num_from_name,
                    get_curent_lines_in_bad_kpi, get_curent_lines_lost,
                    get_zone_where_alarm_occured, expand_act_from_cab,
@@ -41,6 +44,8 @@ class Simulator:
         self.com = None
         self.agent_reco = None
         self.socketio = socketio
+        # Decision points and trials, to go back and try another recommendation
+        self.branches = BranchBook()
 
     def list_scenarios(self):
         """
@@ -133,6 +138,10 @@ class Simulator:
         logging.info("Scenario loaded.\n")
         session['message'].append("Scenario loaded.")
         self.listen = Listener(self.obs)
+        # A new simulation: no decision point to go back to
+        self.branches = BranchBook()
+        com.published_log = []
+        com.trial_tag = None
         return act
 
     def run_simulator(self, com):
@@ -149,19 +158,17 @@ class Simulator:
             str: Status updates and messages for the simulation interface.
         """
         set_pause(False)
+        clear_rewind()
         paris_timezone = timezone(timedelta(hours=2))
         date = datetime.now(paris_timezone)
         # date = datetime.now(timezone.utc)
         send_tempo = com.outputs_config['Outputs']['Context']['tempo']
-        step_start_security_analysis = self.config['step_start_security_analysis']
-        event_resolved_trigger = True
-        done = False
-        silent_mode_msg_trigger = True
-        step_counter = 0
-        clear_parade_flag = False
-        # Holds a recommendation received from InteractiveAI that is awaiting
-        # confirmation that it was actually applied on the next env.step.
-        pending_cab_act = None
+        first_step = self.config['scenario_first_step']
+        # The loop's variables, in one object so that a rewind can restore them
+        # (see app/models/branching.py). s.pending_cab_act holds a recommendation
+        # received from InteractiveAI that is awaiting confirmation that it was
+        # actually applied on the next env.step.
+        s = LoopState(step_start_security_analysis=self.config['step_start_security_analysis'])
 
         # Human-readable titles for each possible application verdict.
         verdict_titles = {
@@ -172,8 +179,31 @@ class Simulator:
             "OVERRIDDEN": "Recommendation overridden by scenario script ✗",
         }
 
-        while not done:
-            context_date = date + timedelta(minutes=float(5))*step_counter
+        while True:
+            # Back to the last decision point, asked from InteractiveAI
+            if rewind_requested():
+                rewound = self.branches.rewind(self, com)
+                clear_rewind()
+                recommendation_store.pop()
+                set_pause(False)
+                if rewound is not None:
+                    decision, s = rewound
+                    logging.info("Rewind: back to the decision point of step %s, trial %s",
+                                 decision.step, len(decision.trials) + 1)
+                    message = {
+                        "div": "message-container",
+                        "content": (f"Back to the decision point of step {decision.step}: "
+                                    f"trial {len(decision.trials) + 1}")
+                    }
+                    yield f"data: {json.dumps(message)}\n\n"
+                elif s.done:
+                    break
+
+            # What a rewind to this step would restore, should it be a decision point
+            if com.cab_api_on and self.obs.current_step >= first_step - 1:
+                self.branches.take_pre_step_snapshot(self, com, s)
+
+            context_date = date + timedelta(minutes=float(5))*s.step_counter
             img_b64_current = None
             img_b64_forecast = None
 
@@ -184,8 +214,8 @@ class Simulator:
             if act_fixed is not None:
                 # A scripted scenario action takes precedence: if a recommendation
                 # was pending, it is being discarded before reaching the grid.
-                cab_act_overwritten = pending_cab_act is not None
-                act = act_fixed
+                cab_act_overwritten = s.pending_cab_act is not None
+                s.act = act_fixed
 
             # Snapshot the grid state so we can confirm whether the action that
             # is about to be applied actually takes effect.
@@ -193,12 +223,13 @@ class Simulator:
             line_status_before = self.obs.line_status.copy()
 
             # Beginning of step: observation update
-            self.obs, _, done, info = self.env.step(act)
+            self.obs, _, s.done, info = self.env.step(s.act)
+            self.branches.observe(self.obs, s.done)
 
             # Confirm whether a recommendation received from InteractiveAI was
             # actually applied to the simulation on this step.
-            if pending_cab_act is not None:
-                verdict = verify_action_applied(pending_cab_act,
+            if s.pending_cab_act is not None:
+                verdict = verify_action_applied(s.pending_cab_act,
                                                 topo_before,
                                                 line_status_before,
                                                 self.obs,
@@ -213,16 +244,16 @@ class Simulator:
                 }
                 yield (f"data: {{\"div\": \"events-div\", \"content\": "
                        f"{json.dumps(verdict_msg)}}}\n\n")
-                pending_cab_act = None
+                s.pending_cab_act = None
 
             # Clear the actions panel
-            if self.obs.current_step >= self.config['scenario_first_step'] and clear_parade_flag:
+            if self.obs.current_step >= self.config['scenario_first_step'] and s.clear_parade_flag:
                 empty_message = {
                     "title": "",
                     "description": ""
                 }
                 yield f"data: {{\"div\": \"actions-div\", \"content\": {json.dumps(empty_message)}}}\n\n"
-                clear_parade_flag = False
+                s.clear_parade_flag = False
 
             if self.obs.current_step >= self.config['scenario_first_step']:
                 # Update the interactive graph
@@ -250,9 +281,9 @@ class Simulator:
                     "content": "The simulator is now connected to InteractiveAI."
                 }
                 yield f"data: {json.dumps(message)}\n\n"
-                silent_mode_msg_trigger = False
+                s.silent_mode_msg_trigger = False
             else:
-                if silent_mode_msg_trigger:
+                if s.silent_mode_msg_trigger:
                     logging.info('Status: Scenario running in background.\n'
                                  'The simulator will connect to InteractiveAI from step: %s',
                                  self.config['scenario_first_step'])
@@ -262,7 +293,7 @@ class Simulator:
                         f"{self.config['scenario_first_step']} (See configuration parameters)"
                     )
                     yield f"data: {{ \"div\": \"status-div\", \"content\": {json.dumps(message)} }}\n\n"
-                    silent_mode_msg_trigger = False
+                    s.silent_mode_msg_trigger = False
                 if self.obs.current_step % 50 == 0:
                     print("step",
                           self.obs.current_step, end="",
@@ -280,8 +311,8 @@ class Simulator:
             # Forecast events checking
             obs_forecast = None
             f_env = None
-            if self.obs.current_step == step_start_security_analysis:
-                step_start_security_analysis = (
+            if self.obs.current_step == s.step_start_security_analysis:
+                s.step_start_security_analysis = (
                     self.obs.current_step +
                     self.config['refresh_frequency_step']
                 )
@@ -293,7 +324,7 @@ class Simulator:
             # Added to send context online sequentialy
             if self.obs.current_step >= self.config['scenario_first_step']:
                 context_just_sent = False
-                if (self.obs.current_step == com.push_step or event_resolved_trigger) \
+                if (self.obs.current_step == com.push_step or s.event_resolved_trigger) \
                         and com.cab_api_on:
                     com.push_step = self.obs.current_step + send_tempo
                     img_b64_current = create_observation_image(
@@ -304,7 +335,7 @@ class Simulator:
                                                 self.config['scenario_first_step'],
                                                 context_date,
                                                 img_b64_current)
-                        event_resolved_trigger = False
+                        s.event_resolved_trigger = False
                         context_just_sent = True
 
             if self.listen.stop_for_issue_state(self.obs,
@@ -312,6 +343,13 @@ class Simulator:
                                                 f_env,
                                                 self.env._opponent._lines_ids):
                 # logging.info("An alarm is raised")
+
+                # The operator will be asked for a recommendation: a decision point
+                decision = None
+                if ("Overload" in self.listen.current_issues and com.cab_api_on
+                        and self.obs.current_step >= first_step):
+                    decision = self.branches.open_decision(self.obs.current_step,
+                                                           context_date, com)
 
                 # -------------------------------------------------------------------
                 if "Overload" in self.listen.current_issues:
@@ -350,7 +388,7 @@ class Simulator:
                         com.send_event_online(context_date,
                                               self.config['scenario_first_step'],
                                               self.listen.trigger_kpis(
-                                                  self.obs, act),
+                                                  self.obs, s.act),
                                               self.obs, self.listen.current_issues,
                                               img_b64_current,
                                               line_name=get_curent_lines_in_bad_kpi(
@@ -359,37 +397,50 @@ class Simulator:
                         
                     if (self.obs.current_step < self.config['scenario_first_step']) or (com.cab_api_on is False):
                         # Use cached XD_Silly (local)
-                        act = local_xd_silly(self.obs, self.local_assistant)
+                        s.act = local_xd_silly(self.obs, self.local_assistant)
                         if com.cab_api_on is False:
-                            logging.info("Action: %s", act)
+                            logging.info("Action: %s", s.act)
                             parade_message = {
                                 "title": "Action",
-                                "description": f"{str(act)}"
+                                "description": f"{str(s.act)}"
                             }
                             yield f"data: {{\"div\": \"actions-div\", \"content\": {json.dumps(parade_message)}}}\n\n"
-                            clear_parade_flag = True
+                            s.clear_parade_flag = True
 
                     else:
                         # Retrieve actions from InteractiveAI
                         yield from com.get_act_from_api()
-                        act = expand_act_from_cab(self.env, com.act_dict)
-                        act_summary = summarize_action(act)
+                        if rewind_requested():
+                            # Handled at the top of the loop
+                            continue
+                        s.act = expand_act_from_cab(self.env, com.act_dict)
+                        act_summary = summarize_action(s.act)
                         logging.info("Action received from InteractiveAI: %s",
                                      json.dumps(act_summary, default=str))
                         # Flag this action so the next env.step can confirm it
                         # was actually applied to the grid.
-                        pending_cab_act = {
+                        s.pending_cab_act = {
                             "step_issued": int(self.obs.current_step),
                             "summary": act_summary,
                         }
+                        # A new trial of this decision point, measured from now on and
+                        # over a fixed horizon (on a copy of the grid)
+                        self.branches.start_trial(
+                            decision,
+                            {"act": com.act_dict,
+                             "summary": act_summary["text"],
+                             "is_do_nothing": bool(act_summary["is_do_nothing"])},
+                            com,
+                            evaluate_horizon(self.env, s.act, self.agent_reco,
+                                             targeted_scenario_act_fixed))
                         parade_message = {
                                 "title": "Action",
-                                "description": f"{str(act)}"
+                                "description": f"{str(s.act)}"
                             }
                         yield f"data: {{\"div\": \"actions-div\", \"content\": {json.dumps(parade_message)}}}\n\n"
-                        clear_parade_flag = True
+                        s.clear_parade_flag = True
 
-                    event_resolved_trigger = True
+                    s.event_resolved_trigger = True
 
                 if "Assistant raised an alarm" in self.listen.current_issues:
                     if self.obs.current_step >= self.config['scenario_first_step']:
@@ -418,14 +469,14 @@ class Simulator:
                                                                        self.obs)
                         com.send_event_online(context_date,
                                               self.config['scenario_first_step'],
-                                              self.listen.trigger_kpis(self.obs, act),
+                                              self.listen.trigger_kpis(self.obs, s.act),
                                               self.obs,
                                               self.listen.current_issues,
                                               img_b64_current,
                                               zone=get_zone_where_alarm_occured(
                                                   self.obs),
                                               case_assist_alarm=True)
-                        event_resolved_trigger = True
+                        s.event_resolved_trigger = True
 
                 if "Assistant raised an alert" in self.listen.current_issues:
                     if self.obs.current_step >= self.config['scenario_first_step']:
@@ -454,13 +505,13 @@ class Simulator:
                                                                        self.obs)
                         com.send_event_online(context_date,
                                               self.config['scenario_first_step'],
-                                              self.listen.trigger_kpis(self.obs, act),
+                                              self.listen.trigger_kpis(self.obs, s.act),
                                               self.obs,
                                               self.listen.current_issues,
                                               img_b64_current,
                                               line=get_alert_lines(self.obs),
                                               case_assist_alert=True)
-                        event_resolved_trigger = True
+                        s.event_resolved_trigger = True
 
                 if "Anticipation N-1" in self.listen.current_issues:
                     if self.obs.current_step >= self.config['scenario_first_step']:
@@ -509,7 +560,7 @@ class Simulator:
                                                   line=x,
                                                   duration=self.config['duration_step_forecast'],
                                                   case_anticip=True)
-                        event_resolved_trigger = True
+                        s.event_resolved_trigger = True
                         obs_forecast = None
 
                 if "Line lost" in self.listen.current_issues:
@@ -549,26 +600,45 @@ class Simulator:
                         com.send_event_online(context_date,
                                               self.config['scenario_first_step'],
                                               self.listen.trigger_kpis(
-                                                  self.obs, act),
+                                                  self.obs, s.act),
                                               self.obs,
                                               self.listen.current_issues,
                                               img_b64_current,
                                               line_name=get_curent_lines_lost(
                                                   self.obs),
                                               case_line_lost=True)
-                        event_resolved_trigger = True
+                        s.event_resolved_trigger = True
                 # --------------------------------------------------------------------
 
             # To reconnect lines in the grid any time this agent detect a line disconnection.
             # (This act is ovewriten in case of Oveload and XD_Silly intervene)
-            if act == self.env.action_space({}):
-                act = self.agent_reco.act(self.obs, 0)
+            # Not after a game over: the observation has no forecast to simulate on
+            if not s.done and s.act == self.env.action_space({}):
+                s.act = self.agent_reco.act(self.obs, 0)
                 # print("Recopowerline acted. \n")
 
             # To handle simulator speed
             if self.obs.current_step >= self.config['scenario_first_step']:
-                step_counter = step_counter + 1
+                s.step_counter = s.step_counter + 1
                 time.sleep(self.config['stepDuration_s'])
-                while get_pause_status():
+                while get_pause_status() and not rewind_requested():
+                    yield ": keepalive\n\n"
+                    time.sleep(1)
+
+            # Game over or end of the scenario
+            if s.done:
+                if self.branches.rewind_target() is None:
+                    break
+                # The operator may still go back and try another recommendation
+                logging.info("Simulation over at step %s: waiting for a rewind",
+                             self.obs.current_step)
+                message = {
+                    "div": "message-container",
+                    "content": (f"Simulation over at step {self.obs.current_step}. "
+                                "Go back to the last decision point from InteractiveAI "
+                                "to try another recommendation.")
+                }
+                yield f"data: {json.dumps(message)}\n\n"
+                while not rewind_requested():
                     yield ": keepalive\n\n"
                     time.sleep(1)

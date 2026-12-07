@@ -69,6 +69,12 @@ export type PowerGrid = {
     flux: number | `${number}`
     creation_date: string
     event_context?: string
+    /** Step of the decision point the event belongs to, when the operator can go back to it */
+    decision_step?: number
+    /** Trial of that decision point the event belongs to (1, 2, ...) */
+    trial?: number
+    /** Set once the operator went back from the trial the event belongs to */
+    branch_status?: 'abandoned'
     kpis: {
       max_overload: string
       renewable_energy_share: number
