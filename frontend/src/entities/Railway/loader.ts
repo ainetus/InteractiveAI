@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // The Szenario-Loader (F21–F26, Q3 d): which view of the start dialog the latest context asks for.
 // The frontend keeps no experiment state; everything comes from the context's `session` and
 // `scenario` (plan §4.2.6).

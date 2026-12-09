@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // The Railway feed shows only the running scenario's cards: each scenario starts with an
 // empty feed. The simulator only sends, so nothing is deleted: the cards of earlier runs stay in the
 // card store and are filtered out here, by the event's `session_id` and `scenario_id` against the

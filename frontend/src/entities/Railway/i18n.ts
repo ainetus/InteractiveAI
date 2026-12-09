@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 /**
  * Railway's German texts (Q7 d): registered as `de-Railway`, the locale `views/CAB.vue` switches to
  * in a German browser. vue-i18n looks up `de-Railway`, then `de`, then the fallback `en`, so the

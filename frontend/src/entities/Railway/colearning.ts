@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // Ko-Lernen (F19, Q8 a, Q28 a): the participant picks a train, then an action. The recommendation
 // list has one entry per train and offered action (`actions[0].train`, `.action`); infeasible ones
 // have `kpis.feasible = "False"`, the reason as description and no `option_index`.

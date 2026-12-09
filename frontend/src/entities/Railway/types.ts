@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // Railway's context, card metadata and actions. The fields of the scripted simulator
 // (usecases_examples/Railway/, docs/plans/railway-use-case.md §4.1.2) are all optional: contexts and
 // events of other publishers keep today's shape, and the page picks its view by the data (D20).

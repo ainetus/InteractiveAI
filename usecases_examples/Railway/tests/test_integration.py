@@ -1,3 +1,9 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """
 Tests for the platform integration: Publisher (token reuse, request paths), the run list, the
 SessionRunner (contexts on change, pause at the decision, apply, next, stop) and the HTTP app.

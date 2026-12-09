@@ -2,9 +2,14 @@
 
 The HTML questionnaires in this folder come from the **hmisurveys** project by
 Clark Borst (Delft University of Technology, Control & Simulation), available at
-<https://github.com/AI4REALNET/hmisurveys> and licensed under **GPL-3.0** (see
-`LICENSE` next to this file). They keep that license here — the MPL-2.0 of the
-rest of InteractiveAI does not apply to them.
+<https://github.com/clarkborst/hmisurveys> (also <https://github.com/AI4REALNET/hmisurveys>);
+the AI4REALNET questionnaires are by Kostiantyn Kucher and Clark Borst. They are licensed
+under **MPL-2.0**, like the rest of InteractiveAI (see `LICENSE` at the repository root), as
+confirmed by their authors on 2026-12-09. Each file starts with its license header.
+
+If you use or adapt these questionnaires in research, cite: Borst, C. (2025). *Modular
+Open-Source Survey Framework for Human–Machine Interaction Research.* Delft University of
+Technology. <https://doi.org/10.5281/zenodo.17495928>
 
 Only the files used by the chain are vendored:
 
@@ -78,8 +83,9 @@ possible so an upstream update stays easy to re-apply:
    `power-grid-evaluation-fr.html`). A chain given per language
    (`{ fr: [...], en: [...] }`) first asks the operator to pick one, and the
    language is recorded with the answers (`participantData.language`).
-6. **`surveychainer.html`** has a `Railway` chain and German texts (`TEXT.de`)
-   for it. Its only questionnaire, `railway/reflection.html` (the Railway
-   dispatcher experiment's reflection questions), is not from hmisurveys: it is
-   InteractiveAI's own page, under InteractiveAI's MPL-2.0, and only follows
-   the questionnaires' protocol (answers posted to `window.parent`).
+6. **`surveychainer.html`** has a `Railway` chain in German, English and French
+   (`TEXT.de` added). Its only questionnaire, `railway/reflection.html` (the
+   Railway dispatcher experiment's reflection questions, language from `?lang=`),
+   is not from hmisurveys: it is InteractiveAI's own page, and only follows the
+   questionnaires' protocol (answers posted to `window.parent`).
+7. **Every file** starts with an MPL-2.0 license header naming its authors.

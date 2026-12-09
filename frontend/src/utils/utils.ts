@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import { useCardsStore } from '@/stores/cards'
 import { type Card, CRITICALITIES, type Criticality } from '@/types/cards'
 import type { UUID } from '@/types/formats'
