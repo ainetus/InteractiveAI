@@ -1,3 +1,9 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """
 Post one Railway event and one context in today's schema (main), through the dev gateway, as a
 publisher does: a token as publisher_test, then POST /cab_event/ and POST /cabcontext/.

@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // The Linienansicht: the scenario's line laid out straight in three rows (`infra.link_map`, F31).
 // The main line is row 1; cells off it that are reachable from it go to row 0 (level -1) or row 2
 // (level +1) at the nearest distance. Trains and stations are placed through `mapping`; whatever

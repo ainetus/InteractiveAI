@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // The ZWL Diagramm (Zeit-Weg-Linien, time-distance): where each train is along the scenario's line
 // (`infra.marey_link`) at each step, from the context's history (F12–F14). Cells off the line have
 // no distance and break a train's line.

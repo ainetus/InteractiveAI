@@ -1,3 +1,10 @@
+<!--
+  SPDX-License-Identifier: MPL-2.0
+
+  This Source Code Form is subject to the terms of the Mozilla Public
+  License, v. 2.0. If a copy of the MPL was not distributed with this
+  file, You can obtain one at https://mozilla.org/MPL/2.0/.
+-->
 <template>
   <!-- The simulator's contexts carry the track network (infra): Railway's own views. Contexts
        without it, of other publishers, keep today's geographic map (D20), and so does standalone

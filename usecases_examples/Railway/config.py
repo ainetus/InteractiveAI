@@ -1,3 +1,9 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """Toggles for run_scenario.py (hardcoded on purpose, no command line)."""
 
 SCENARIO_ID = "scenario1"        # one of experiment_scenarios.ALL_SCENARIOS, or None = the Experiment

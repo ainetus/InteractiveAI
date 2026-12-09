@@ -333,3 +333,10 @@ Contributions to the InteractiveAI Assistant Platform are welcome! To contribute
 # Docs
 A postman collection is under docs/postman_collections.
 You can also check the openapi through the URL http://localhost:[Service port]/docs
+
+
+## License
+
+InteractiveAI is licensed under the [Mozilla Public License 2.0](LICENSE). The post-logout
+questionnaires in `frontend/public/surveys` come from hmisurveys by Clark Borst and Kostiantyn
+Kucher, also under MPL-2.0 (see [their NOTICE](frontend/public/surveys/NOTICE.md)).
