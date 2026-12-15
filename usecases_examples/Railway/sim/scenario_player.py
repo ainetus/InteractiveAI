@@ -126,6 +126,7 @@ class ScenarioPlayer:
         self.train_names = {f"Train_{i}": d.get("name", f"Train_{i}") for i, d in enumerate(defs)}
 
         self.history: List[dict] = []             # one frame per step (time-distance diagram)
+        self.action_history: List[List[int]] = [] # Flatland action per train and step, for a replay
         self.stopped_steps: Dict[str, int] = {f"Train_{i}": 0 for i in range(len(defs))}
 
     # ── control ───────────────────────────────────────────────────────────
@@ -156,6 +157,7 @@ class ScenarioPlayer:
 
         actions = self._build_actions(step)
         self.env.step(actions)
+        self.action_history.append([int(actions[a.handle]) for a in self.env.agents])
         self.dispatcher.record_arrivals(step)
         self._apply_speed_holds()
         self.step_index = step + 1
@@ -169,14 +171,19 @@ class ScenarioPlayer:
             if self.hooks.on_complete:
                 self.hooks.on_complete(self)
 
-    def apply_decision(self, option_index: int, source: str = "recommendation", meta: dict = None) -> bool:
-        """Apply option `option_index` of the active decision point and resume."""
+    def apply_decision(self, option_index: Optional[int], source: str = "recommendation", meta: dict = None,
+                       plan: dict = None) -> bool:
+        """
+        Apply option `option_index` of the active decision point and resume; or, with option_index
+        None, an agent's own plan (A3S), shaped like an option: its scripted_actions give each
+        train's Flatland action per step until the end of the run.
+        """
         if self.state != PAUSED or self.active_decision is None:
             return False
         options = self.active_decision["options"]
-        if not 0 <= option_index < len(options):
+        if plan is None and not 0 <= option_index < len(options):
             return False
-        option = options[option_index]
+        option = plan or options[option_index]
         outcome = option.get("outcome", {})
         for train, steps in normalize_holds(outcome).items():
             self._hold(train, steps)

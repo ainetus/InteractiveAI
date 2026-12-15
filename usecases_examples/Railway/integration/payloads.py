@@ -33,6 +33,7 @@ from sim.map_loader import load_map_json, station_markers
 from sim.marey import link_map, marey_mapping, planned_paths
 
 USE_CASE = "Railway"
+FLATLAND_REPLAY = "flatland_replay_v1"   # keep in sync with A3S (integrations/railway/serialization.py)
 EVENT_TYPE = "INFRASTRUCTURE"     # enum: PASSENGER, INFRASTRUCTURE, IMPACT, HARDWARE
 CRITICALITY = "HIGH"
 DECISION_EVENT_TITLE = "Entscheidung erforderlich"
@@ -70,6 +71,31 @@ def _decision_point_at(scenario: dict, timestep: int) -> Optional[int]:
         if dp["timestep"] == timestep:
             return i
     return None
+
+
+def environment_state(player) -> dict:
+    """
+    The run as A3S can rebuild it: the map, the trains and every action so far, replayed there.
+
+    positions lets A3S check that its replay arrived where this run is; holds and speed_holds are
+    the steps the trains are still held, which no position shows.
+    """
+    return {
+        "serializer": FLATLAND_REPLAY,
+        "state": {
+            "grid": player.env.rail.grid.tolist(),
+            "max_episode_steps": int(player.env._max_episode_steps),
+            "trains": [{"name": name, "start": list(d["start"]),
+                        "direction": d["dir"], "target": list(d["target"]),
+                        "earliest_departure": d["dep"], "latest_arrival": d["arr"],
+                        "speed": d.get("speed", 1.0)}
+                       for name, d in zip(player.train_names.values(), player.scenario["agent_defs"])],
+            "actions": player.action_history,
+            "positions": [f["position"] for f in player.frame().values()],
+            "holds": [player._holds.get(t, 0) for t in player.train_names],
+            "speed_holds": [player._speed_holds.get(t, 0) for t in player.train_names],
+        },
+    }
 
 
 def context_payload(player, session: dict, infra: dict, state: Optional[str] = None) -> dict:
@@ -115,6 +141,7 @@ def context_payload(player, session: dict, infra: dict, state: Optional[str] = N
             "trains": trains,
             "history": player.history,          # one frame per step, for the time-distance diagram
             "decisions": player.decisions,
+            "environment_state": environment_state(player),
         },
     }
 

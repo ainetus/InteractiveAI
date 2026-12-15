@@ -8,7 +8,9 @@
 import json
 import os
 
+from api.exceptions import AgentError
 from api.manager.base_manager import BaseRecommendationManager
+from .a3s_agent import agent_url, ask_a3s
 from .mockRecommendations.mockRecommendations import RECOMMENDATION_CATALOG
 from .sncf_recommender import SNCF_RECO3, SNCF_deontic, SNCF_risk, SNCF_risk_tie_break
 
@@ -65,7 +67,10 @@ class RailwayManager(BaseRecommendationManager):
         Return recommendations for a Railway event.
 
         Events of the scripted simulator (with scenario_id) get the decision's entry of
-        recommendations.json; all others get the catalog, as before.
+        recommendations.json; all others get the catalog, as before. With RAILWAY_AGENT_API_URL
+        set, a decision in Empfehlungsmodus gets the plans of that agent (A3S) instead, and the
+        entry only if the agent has none. Ko-Lernen asks for one train and action, which is not
+        what the agent plans, so it keeps its entry.
 
         The catalog supports four modes controlled by request_data["event"]["mode"]:
 
@@ -83,6 +88,15 @@ class RailwayManager(BaseRecommendationManager):
         context_data = request_data.get("context", {})
 
         if event_data.get("scenario_id"):
+            if (
+                agent_url()
+                and event_data.get("decision_index") is not None
+                and event_data.get("run_mode") == "recommendation"
+            ):
+                try:
+                    return ask_a3s(event_data, context_data)
+                except AgentError as e:
+                    logger.error(f"Railway recommendation — scripted options, A3S has none: {e}")
             return self._scenario_recommendation(event_data)
 
         # Ensure id_event has a fallback so catalog lookup always has a key

@@ -22,3 +22,5 @@ class MetadataSchemaRailway(MetadataSchema):
     infra = Dict(required=False, allow_none=True)
     history = List(Dict(), required=False, allow_none=True)
     decisions = List(Dict(), required=False, allow_none=True)
+    # The run as an external agent service (A3S) can rebuild it, forwarded with the context
+    environment_state = Dict(required=False, allow_none=True)

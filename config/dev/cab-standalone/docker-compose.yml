@@ -216,6 +216,8 @@ services:
       - RL_AGENT_4_TIMEOUT=${RL_AGENT_4_TIMEOUT:-110}
       # The first agent's (an A3S needs ~120); empty = 30
       - RL_AGENT_TIMEOUT=${RL_AGENT_TIMEOUT:-30}
+      # An A3S serving the Railway use case; empty = the simulator's scripted options
+      - RAILWAY_AGENT_API_URL=${RAILWAY_AGENT_API_URL:-}
     command: sh -c "./entrypoint.sh"
     ports:
       - 5400:5000

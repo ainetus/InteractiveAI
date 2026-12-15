@@ -99,6 +99,7 @@
             </i18n-t>
           </template>
           <template #footer="{ selected }">
+            <KpiProjection :recommendations :selected />
             <table class="railway-kpis">
               <thead>
                 <tr>
@@ -217,8 +218,9 @@ import Default from '@/components/organisms/CAB/Assistant.vue'
 import Event from '@/components/organisms/CAB/Assistant/Event.vue'
 import Procedure from '@/components/organisms/CAB/Assistant/Procedure.vue'
 import Recommendations from '@/components/organisms/CAB/Assistant/Recommendations.vue'
-import { applyRecommendation } from '@/entities/Railway/api'
+import { applyRecommendation, getLatestContext } from '@/entities/Railway/api'
 import ColearningChoice from '@/entities/Railway/CAB/ColearningChoice.vue'
+import KpiProjection from '@/entities/Railway/CAB/KpiProjection.vue'
 import ScenarioLoader from '@/entities/Railway/CAB/ScenarioLoader.vue'
 import { kpiRows } from '@/entities/Railway/kpis'
 import { useAppStore } from '@/stores/app'
@@ -285,7 +287,11 @@ async function loadRecommendations() {
   const mine = ++request
   recommendations.value = []
   loaded.value = false
-  await servicesStore.getRecommendation(appStore.card('Railway')!)
+  const card = appStore.card('Railway')!
+  // the store's context is up to one poll older than the card: an agent would plan from there
+  const context = scenarioEvent.value ? await getLatestContext() : undefined
+  if (mine !== request) return
+  await servicesStore.getRecommendation(card, context)
   if (mine !== request) return
   recommendations.value = servicesStore.recommendations('Railway')
   loaded.value = true

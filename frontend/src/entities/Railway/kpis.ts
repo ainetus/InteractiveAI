@@ -7,6 +7,8 @@
 // The KPI rows of the simulator's recommendations (F-21): computed by the simulator ahead
 // (compute_kpis.py), keyed "delay", "delay:<train name>" and "energy".
 
+import type { Recommendation } from '@/types/services'
+
 /** One row: `key` into the recommendation's kpis, `train` set for a train's own delay. */
 export type KpiRow = { key: string; train?: string }
 
@@ -28,4 +30,22 @@ export function kpiRows(kpis: (Record<string, string> | undefined)[]): KpiRow[] 
     ...trains,
     ...(has('energy') ? [{ key: 'energy' }] : [])
   ]
+}
+
+/**
+ * One KPI of every plan over the steps it is projected for (A3S), in the plans' order. They all start
+ * at the decision; a plan that ends before the longest one keeps its last value, since all its trains
+ * have arrived. Empty for the scripted options, which have no projection.
+ */
+export function projectionLines(
+  recommendations: Pick<Recommendation<'Railway'>, 'kpi_projection'>[],
+  key: string
+): { steps: number[]; lines: number[][] } {
+  const projections = recommendations.map((r) => r.kpi_projection ?? [])
+  if (!projections.length || projections.some((p) => !p.length)) return { steps: [], lines: [] }
+  const longest = projections.reduce((a, b) => (b.length > a.length ? b : a))
+  return {
+    steps: longest.map(({ step }) => step),
+    lines: projections.map((p) => longest.map((_, i) => (p[i] ?? p[p.length - 1]).kpis[key]))
+  }
 }

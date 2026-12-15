@@ -87,7 +87,7 @@ export type Decision = {
   scenario_id: string
   decision_index: number
   timestep: number
-  option_index: number
+  option_index: number | null // null: an agent's own plan (A3S), not one of the scripted options
   option_label: string
   kpis: Record<string, number>
   source: RunMode
@@ -114,6 +114,8 @@ export type Railway = {
     infra?: Infra
     history?: Record<string, FrameTrain>[] // one frame per step, keyed by the Flatland handle
     decisions?: Decision[]
+    // the run as an agent service (A3S) can rebuild it; only forwarded
+    environment_state?: { serializer: string; state: object }
   }
   Metadata: {
     event_type: 'PASSENGER' | 'INFRASTRUCTURE' | 'IMPACT' | 'HARDWARE'

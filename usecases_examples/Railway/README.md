@@ -140,6 +140,12 @@ and contexts to the platform's `/cab_event/` and `/cabcontext/` as `publisher_te
 
   `tests/test_recommendations.py` fails while either file differs from the script's output. The
   Recommendation Service's image has to be rebuilt for a new copy.
+- **An agent instead of the scripted options:** with `RAILWAY_AGENT_API_URL` set to an
+  [A3S](https://github.com/enlite-ai/agent-as-a-service-4-interactive-ai) that serves Railway,
+  `RailwayManager` asks it at every decision of the Empfehlungsmodus. The context carries the run as
+  A3S can rebuild it (`environment_state`), and `actions[0]` carries the chosen plan back
+  (`scripted_actions` per train, `from_step`). Without an answer from A3S the scripted options are
+  shown and the reason is logged. Ko-Lernen keeps the scripted options.
 - **Introductions:** scenario 3's is `railway_sim`'s text; those of scenarios 1, 2, 4, 5 and 6 are
   drafts written from the scenarios' situations, to be replaced by `railway_sim`'s texts.
 

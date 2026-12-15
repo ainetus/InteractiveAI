@@ -28,6 +28,7 @@
 - Railway: the train table shows each train's cell and heading ("7, 9 → Ost") and its standstill so far ("Stillstand", steps stood still on the grid).
 - Railway simulator: an event that holds a train is sent again when its hold runs out, with its end and criticality `ND`: its card turns grey and the Timeline shows its end.
 - Railway simulator: the options' KPIs are computed from the simulation (`compute_kpis.py`): the delay summed and per train and the energy (train steps on the grid); they replace the hand-written "Lokale Verspätung", "Gesamtverspätung", "Energie" and "Anschlüsse".
+- Railway: with `RAILWAY_AGENT_API_URL` set to an A3S that serves Railway, a decision in Empfehlungsmodus shows that agent's plans instead of the scenario's options; the simulator plays the applied plan back. "Show KPI projections" opens a popup with each KPI of every plan, step by step to the end of the run.
 
 ### Fixed
 
