@@ -8,7 +8,6 @@
 import json
 import os
 
-from api.exceptions import AgentError
 from api.manager.base_manager import BaseRecommendationManager
 from .a3s_agent import agent_url, ask_a3s
 from .mockRecommendations.mockRecommendations import RECOMMENDATION_CATALOG
@@ -95,8 +94,8 @@ class RailwayManager(BaseRecommendationManager):
             ):
                 try:
                     return ask_a3s(event_data, context_data)
-                except AgentError as e:
-                    logger.error(f"Railway recommendation — scripted options, A3S has none: {e}")
+                except Exception as e:  # whatever A3S answers, the operator gets options
+                    logger.error(f"Railway recommendation — scripted options, A3S has none: {e!r}")
             return self._scenario_recommendation(event_data)
 
         # Ensure id_event has a fallback so catalog lookup always has a key

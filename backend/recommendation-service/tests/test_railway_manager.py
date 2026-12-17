@@ -128,7 +128,14 @@ def test_colearning_keeps_its_entry(a3s):
     assert recos == entry("scenario1/0/colearning") and a3s.asked == []
 
 
-@pytest.mark.parametrize("answer", [[], requests.ConnectionError("down")])
+@pytest.mark.parametrize("answer", [
+    [], requests.ConnectionError("down"), {"message": "not a list"}, [{"title": "not a plan"}]])
 def test_scripted_options_without_a_plan(a3s, answer):
     a3s.answer = answer
     assert RailwayManager().get_recommendation(decision()) == entry("scenario1/0/recommendation")
+
+
+def test_scripted_options_for_a_context_the_agent_cannot_use(a3s):
+    request = decision()
+    del request["context"]["environment_state"]["state"]["max_episode_steps"]
+    assert RailwayManager().get_recommendation(request) == entry("scenario1/0/recommendation")
