@@ -32,6 +32,8 @@
 
 ### Fixed
 
+- Railway simulator: a decision now ends the previous decision's scripted moves, so a train that breaks down after a decision stops instead of driving on (#44). A scenario with a breakdown after a decision and no decision point at that step is refused.
+
 - Login: in a German browser on the Railway page, the consent question for cognitive data was in English under German buttons; the question now follows the page's language, as the buttons do.
 
 ## 1.5.2 (2026-11-05)
