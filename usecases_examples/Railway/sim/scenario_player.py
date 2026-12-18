@@ -115,6 +115,13 @@ class ScenarioPlayer:
         self._speed_factors: Dict[str, float] = {}
         self._prev_positions: Dict[str, Optional[tuple]] = {}
 
+        decisions = [dp["timestep"] for dp in self.scenario.get("decision_points", [])]
+        for event in self.scenario.get("events", []):
+            if _ends_at(event) is not None and decisions and event["timestep"] > min(decisions) \
+                    and event["timestep"] not in decisions:
+                raise ValueError(f"the train_delay at step {event['timestep']} comes after a decision "
+                                 "and needs a decision point of its own at that step")
+
         defs = self.scenario["agent_defs"]
         for i, d in enumerate(defs):
             if d.get("speed", 1.0) < 1.0:
@@ -187,9 +194,9 @@ class ScenarioPlayer:
         outcome = option.get("outcome", {})
         for train, steps in normalize_holds(outcome).items():
             self._hold(train, steps)
-        if outcome.get("scripted_actions"):
-            self._scripted_actions = outcome["scripted_actions"]
-            self._scripted_step = 0
+        # also without a new script: the previous decision's must not go on
+        self._scripted_actions = outcome.get("scripted_actions") or None
+        self._scripted_step = 0
 
         record = {
             "scenario_id": self.scenario.get("id"),

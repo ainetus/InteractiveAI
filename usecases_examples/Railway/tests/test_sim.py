@@ -14,6 +14,7 @@ was ignored -> deadlock). Arrival steps are one lower than the old code
 would have recorded (bugfix K32).
 """
 
+import copy
 import json
 import os
 import sys
@@ -27,6 +28,7 @@ from experiment_scenarios import ALL_SCENARIOS                      # noqa: E402
 from integration import payloads                                    # noqa: E402
 from integration.session import experiment_runs, make_session, single_run   # noqa: E402
 from sim.decisions import colearning_view, match_colearning, normalize_holds   # noqa: E402
+from sim.kpis import kpis as run_kpis                                # noqa: E402
 from sim.map_loader import load_map_json, station_markers          # noqa: E402
 from sim.marey import link_map, marey_mapping                       # noqa: E402
 from sim.scenario_player import COMPLETE, PAUSED, Hooks, ScenarioPlayer, episode_limit  # noqa: E402
@@ -233,3 +235,27 @@ def test_infra_has_planned_paths_on_the_line(sid):
         dep = p.timetable.schedules[int(tid.split("_")[1])].planned_departure
         assert all(step >= dep for step in steps)
 
+
+# ── a breakdown after a decision (#44) ──────────────────────────────────────
+
+def _scenario3_with_breakdown(new_decision):
+    """Scenario 3 (its decision at step 16, option 0 scripts Train_1) with Train_1 broken down
+    in steps 20-34, and optionally a decision of its own at step 20."""
+    sc = copy.deepcopy(ALL_SCENARIOS["scenario3"])
+    sc["events"].append({"timestep": 20, "type": "train_delay", "train": "Train_1", "duration": 15})
+    if new_decision:
+        sc["decision_points"].append({"timestep": 20, "options": [
+            {"label": "Train_1 waits", "outcome": {"holds": {"Train_1": 15}}}]})
+    return sc
+
+
+def test_a_new_decision_ends_the_previous_script():
+    p = play(_scenario3_with_breakdown(new_decision=True), 0)
+    cells = [frame["1"]["position"] for frame in p.history[19:35]]
+    assert all(cell == cells[0] for cell in cells)  # Train_1 stands still through its breakdown
+    assert run_kpis(p)["delay"] == 20               # 12 without the breakdown
+
+
+def test_a_breakdown_after_a_decision_needs_its_own_decision_point():
+    with pytest.raises(ValueError, match="needs a decision point"):
+        ScenarioPlayer(_scenario3_with_breakdown(new_decision=False))
