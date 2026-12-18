@@ -8,6 +8,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const post = vi.fn()
 vi.mock('@/plugins/http', () => ({ default: { post: (...args: unknown[]) => post(...args) } }))
+const getContext = vi.fn()
+vi.mock('@/api/services', () => ({ getContext: () => getContext() }))
+
+describe('getLatestContext', () => {
+  it('is the Railway context, or undefined if the request fails', async () => {
+    const { getLatestContext } = await import('../api')
+    const context = { use_case: 'Railway', data: { trains: [] } }
+    getContext.mockResolvedValueOnce({ data: [{ use_case: 'PowerGrid' }, context] })
+    expect(await getLatestContext()).toBe(context)
+    getContext.mockRejectedValueOnce(new Error('502'))
+    expect(await getLatestContext()).toBeUndefined()
+  })
+})
 
 describe('applyRecommendation', () => {
   beforeEach(() => {

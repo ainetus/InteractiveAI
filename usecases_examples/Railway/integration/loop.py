@@ -22,8 +22,9 @@ RAILWAY_STEPS_PER_SECOND and sends what the hooks report through the Publisher.
 - One session at a time: a start with another session_id ends the running session first, a start
   with the same session_id is refused (Q29 a).
 
-Events and contexts are built under the runner's lock, in the order they happen, and sent after
-it is released (_flush): a slow or unreachable platform holds up only the call that sends, not the
+Events and contexts are built under the runner's lock, in the order they happen, except that a
+step's context goes out before its events: who opens a decision's card finds the state it is about
+(an agent plans from it). They are sent after the lock is released (_flush): a slow or unreachable platform holds up only the call that sends, not the
 browser's "Weiter", apply or stop, which queue theirs behind it (F-12).
 
 An event that holds a train (train_delay) is sent without end_date; when the player reaches the
@@ -59,6 +60,14 @@ class Conflict(Exception):
     """A session control or choice that does not fit the current state (HTTP 409)."""
 
 
+def _check_plan(plan, player):
+    """An agent's plan: {"Train_i": [Flatland action per step]} for trains of this run."""
+    if not isinstance(plan, dict) or not set(plan) <= set(player.train_names):
+        raise ValueError("scripted_actions must map trains of this run to their actions")
+    if not all(isinstance(seq, list) and all(a in range(5) for a in seq) for seq in plan.values()):
+        raise ValueError("scripted_actions must be lists of Flatland actions (0-4)")
+
+
 def _then_flush(method):
     """Send what the method queued once it has released the runner's lock."""
     @functools.wraps(method)
@@ -89,6 +98,7 @@ class SessionRunner:
 
         self._lock = threading.RLock()
         self._outbox: deque = deque()   # (send, payload, what) built under _lock, sent by _flush
+        self._step_events: List[tuple] = []     # the current step's events, queued after its context
         self._send_lock = threading.Lock()  # one sender at a time, so the order is kept
         self._dirty = False             # a hook asked for a context
         self._steps_since_context = 0
@@ -167,15 +177,23 @@ class SessionRunner:
             if action.get("scenario_id") != player.scenario.get("id") or \
                     action.get("decision_index") != open_index:
                 raise Conflict(f"the open decision is {player.scenario.get('id')}/{open_index}")
-            option_index = action.get("option_index")
-            if not isinstance(option_index, int):
+            option_index, plan = action.get("option_index"), None
+            if action.get("scripted_actions") is not None:  # an agent's plan (A3S), not a scripted option
+                _check_plan(action["scripted_actions"], player)
+                if action.get("from_step") != player.step_index:
+                    raise Conflict(f"the plan starts at step {action.get('from_step')}, "
+                                   f"the run is at step {player.step_index}")
+                option_index, plan = None, {
+                    "label": action.get("label", ""), "kpis": action.get("kpis", {}),
+                    "outcome": {"scripted_actions": action["scripted_actions"]}}
+            elif not isinstance(option_index, int):
                 raise ValueError("option_index must be an integer")
             colearning = action.get("train") is not None
             meta = {"train": action.get("train"), "action": action.get("action")} if colearning else {}
             if event_id:
                 meta["event_id"] = event_id
             if not player.apply_decision(option_index, source="colearning" if colearning else "recommendation",
-                                         meta=meta):
+                                         meta=meta, plan=plan):
                 raise Conflict(f"no option {option_index} at this decision")
             self._send_context()
             return copy.deepcopy(player.decisions[-1])
@@ -193,6 +211,8 @@ class SessionRunner:
                 self._steps_since_context += 1
             if self._dirty or self._steps_since_context >= self.context_every:
                 self._send_context()
+            self._outbox.extend(self._step_events)
+            self._step_events.clear()
 
     def run_forever(self):
         while not self._stopped.is_set():
@@ -257,18 +277,20 @@ class SessionRunner:
     def _send_event(self, payload: Optional[dict]):
         if payload is None:
             return
-        self._queue(self.publisher.send_event, payload, f"event {payload['data'].get('id_event')}")
+        self._queue(self.publisher.send_event, payload, f"event {payload['data'].get('id_event')}",
+                    self._step_events)
 
     def _send_context(self):
         self._dirty = False
         self._steps_since_context = 0
         payload = payloads.context_payload(self.player, self.session, self.infra,
                                            state=READY if self.ready else None)
-        self._queue(self.publisher.send_context, payload, f"context at step {self.player.step_index}")
+        self._queue(self.publisher.send_context, payload, f"context at step {self.player.step_index}",
+                    self._outbox)
 
-    def _queue(self, send, payload: dict, what: str):
+    def _queue(self, send, payload: dict, what: str, queue):
         # a copy: the payload shares the session dict and the player's state, which change before it is sent
-        self._outbox.append((send, copy.deepcopy(payload), what))
+        queue.append((send, copy.deepcopy(payload), what))
 
     def _flush(self):
         """

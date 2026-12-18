@@ -10,6 +10,7 @@ SessionRunner (contexts on change, pause at the decision, apply, next, stop) and
 No platform needed: requests_mock stands in for it, a recording publisher for the runner.
 """
 
+import json
 import os
 import sys
 import threading
@@ -171,6 +172,52 @@ def test_a_run_pauses_at_its_decision_and_the_choice_resumes_it():
     assert scenario(pub.contexts[-1])["state"] == RUNNING and resumed["decisions"][0]["option_index"] == 2
     with pytest.raises(Conflict):           # a second click
         runner.apply({"scenario_id": "scenario3", "decision_index": 0, "option_index": 2})
+
+
+def test_the_context_carries_the_run_for_an_agent_service():
+    runner, pub = make_runner()
+    runner.start_session("S1", single_run("scenario3", "recommendation"))
+    runner.next_run()
+    tick_until(runner, PAUSED)
+    environment = pub.contexts[-1]["data"]["environment_state"]
+    state = environment["state"]
+    assert environment["serializer"] == "flatland_replay_v1"
+    assert len(state["actions"]) == 16                # one per step so far
+    assert state["positions"] == [t["position"] for t in pub.contexts[-1]["data"]["trains"]]
+    assert state["speed_holds"] == [1, 0, 0]          # the freight train, half way through its cell
+    json.dumps(environment)
+
+
+def test_the_context_of_a_decision_is_sent_before_its_card():
+    runner, pub = make_runner()
+    sent = []
+    pub.send_event = lambda p: sent.append(("event", p["data"].get("decision_index"), None))
+    pub.send_context = lambda p: sent.append(("context", None, p["data"]["scenario"]["step"]))
+    runner.start_session("S1", single_run("scenario3", "recommendation"))
+    runner.next_run()
+    tick_until(runner, PAUSED)
+    assert sent[-2:] == [("context", None, 16), ("event", 0, None)]
+
+
+def test_an_agents_plan_is_played_back():
+    runner, _ = make_runner()
+    runner.start_session("S1", single_run("scenario3", "recommendation"))
+    runner.next_run()
+    tick_until(runner, PAUSED)
+    plan = {"scenario_id": "scenario3", "decision_index": 0, "from_step": 16, "label": "Train_1 stops",
+            "scripted_actions": {"Train_1": [4] * 5}, "kpis": {"delay": 3}}
+    with pytest.raises(Conflict):           # a plan made at another step
+        runner.apply({**plan, "from_step": 15})
+    for bad in ({"Train_9": [2]}, {"Train_1": [7]}, {"Train_1": 2}, [2]):
+        with pytest.raises(ValueError):
+            runner.apply({**plan, "scripted_actions": bad})
+    record = runner.apply(plan, "ev-1")
+    assert (record["option_index"], record["option_label"], record["kpis"]) == (None, "Train_1 stops", {"delay": 3})
+    before = runner.player.frame()["1"]["position"]
+    for _ in range(5):
+        runner.tick()
+    assert runner.player.frame()["1"]["position"] == before
+    assert [a[1] for a in runner.player.action_history[-5:]] == [4] * 5
 
 
 def test_colearning_choice_is_recorded_with_train_and_action():

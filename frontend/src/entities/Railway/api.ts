@@ -4,10 +4,22 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import { getContext } from '@/api/services'
 import http from '@/plugins/http'
 import type { Action } from '@/types/entities'
+import type { FullContext } from '@/types/services'
 
 import type { RunMode, Session } from './types'
+
+/**
+ * The latest context, not the one of the page's own poll, which is up to 5 s older: the simulator
+ * sends a decision's context just before its card. `undefined` if the request fails: the caller
+ * then has the polled one.
+ */
+export async function getLatestContext(): Promise<FullContext<'Railway'> | undefined> {
+  const response = await getContext<'Railway'>().catch(() => undefined)
+  return response?.data.find((el) => el.use_case === 'Railway')
+}
 
 /**
  * The applied recommendation goes to the simulator. A decision of the scripted simulator

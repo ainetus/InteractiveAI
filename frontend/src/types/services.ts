@@ -14,6 +14,8 @@ export type Recommendation<E extends Entity = Entity> = {
   title: string
   actions: Action<E>[]
   kpis?: { [key: string]: any }
+  // Railway's plans from an A3S: the KPIs after each projected step, by the run's clock
+  kpi_projection?: { step: number; kpis: Record<string, number> }[]
   // A3S multi-step rollouts: candidate index and rollout timestep.
   branch_index?: number
   step?: number
