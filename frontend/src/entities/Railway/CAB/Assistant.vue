@@ -123,7 +123,7 @@
                 <label for="railway-threshold">
                   {{ $t('railway.journey.threshold') }}
                 </label>
-                <strong v-if="!thresholdPending">≤ {{ formatThreshold(kpi, thresholdDraft) }}</strong>
+                <strong v-if="!thresholdPending || thresholdTouched">≤ {{ formatThreshold(kpi, thresholdDraft) }}</strong>
               </div>
               <!-- pointerup too: clicking the cursor where it already is fires
                    no change, and must still count as a choice -->
@@ -134,6 +134,8 @@
                 :min="range.min"
                 :max="range.max"
                 step="1"
+                @pointerdown="thresholdTouched = true"
+                @input="thresholdTouched = true"
                 @change="commitThreshold"
                 @pointerup="commitThreshold" />
             </div>
@@ -356,6 +358,8 @@ const kpi = computed<Kpi | undefined>(() => priorities.value[0])
 /** The threshold sent to the service, and the slider's value while it moves */
 const threshold = ref<number>()
 const thresholdDraft = ref(0)
+/** The operator has grabbed the cursor: its value shows from then on, before the threshold is set */
+const thresholdTouched = ref(false)
 const loading = ref(false)
 const confirming = ref(false)
 const noRecommendation = ref(false)
@@ -477,6 +481,7 @@ async function startJourney() {
   sessionAction('ask_help', card)
   priorities.value = []
   threshold.value = undefined
+  thresholdTouched.value = false
   rejected.value = []
   selected.value = undefined
   recommendations.value = []
@@ -585,6 +590,7 @@ function selectKpi(id: Kpi) {
   // The operator has to set the threshold before getting any recommendation, so
   // that they pay attention to it: none until then
   threshold.value = undefined
+  thresholdTouched.value = false
   ++request
   loading.value = false
   recommendations.value = []

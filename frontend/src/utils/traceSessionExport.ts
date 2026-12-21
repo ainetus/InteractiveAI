@@ -278,6 +278,8 @@ type Decision = {
   human_decision_time_ms: number | null
   /** The operator chose to do nothing rather than apply one of the recommendations. */
   do_nothing: boolean
+  /** Titles of the recommendations on screen when the operator applied one, in their order; empty when the session predates the RECOMMENDATIONS trace. */
+  recommendations_shown: string[]
   /** Railway: how the operator got to the recommendation they applied. */
   railway?: RailwayDecision
 }
@@ -387,17 +389,20 @@ function computeDecisions(interactions: StoredTrace[]): Decision[] {
   const decisions: Decision[] = []
   let askedAt: string | undefined
   let shownAt: string | undefined
+  let shown: string[] = []
   // The operator's actions in the current cycle
   let cycle: StoredTrace[] = []
   for (const interaction of interactions) {
     if (interaction.step === 'ASKFORHELP') {
       askedAt = interaction.date
       shownAt = undefined
+      shown = []
       cycle = []
     } else if (interaction.step === 'FEEDBACK' && askedAt) {
       cycle.push(interaction)
     } else if (interaction.step === 'RECOMMENDATIONS' && askedAt) {
       shownAt = interaction.date
+      shown = recommendationTitles(interaction.data)
     } else if (interaction.step === 'AWARD' && askedAt) {
       const appliedTime = new Date(interaction.date).getTime()
       decisions.push({
@@ -407,14 +412,22 @@ function computeDecisions(interactions: StoredTrace[]): Decision[] {
         decision_time_ms: appliedTime - new Date(askedAt).getTime(),
         human_decision_time_ms: shownAt ? appliedTime - new Date(shownAt).getTime() : null,
         do_nothing: asRecord(interaction.data).do_nothing === true,
+        recommendations_shown: shown,
         ...(interaction.use_case === 'Railway' && { railway: railwayDecision(cycle, interaction) })
       })
       askedAt = undefined
       shownAt = undefined
+      shown = []
       cycle = []
     }
   }
   return decisions
+}
+
+/** Titles listed by a RECOMMENDATIONS trace */
+function recommendationTitles(data: unknown): string[] {
+  const list = asRecord(data).recommendations
+  return Array.isArray(list) ? list.map((title) => safeValue(title)) : []
 }
 
 function mean(values: number[]): number | null {
@@ -658,6 +671,14 @@ function railwayDecisionHtml(railway: RailwayDecision, prefix: string): string {
       ' &middot; Rejected: <b>' + railway.rejected_count + '</b>'
   )
   return html
+}
+
+/** The recommendations sent to the operator, as a numbered list of titles */
+function recommendationsHtml(data: unknown): string {
+  const titles = recommendationTitles(data)
+  if (!titles.length) return ''
+  const items = titles.map((title) => '<li>' + escapeHtml(title) + '</li>').join('')
+  return '<div style="margin-top:2px;font-size:13px">' + titles.length + ' recommendation' + (titles.length > 1 ? 's' : '') + ' sent:<ol style="margin:2px 0 0 18px;padding:0">' + items + '</ol></div>'
 }
 
 function rewindLabel(data: unknown): string {
@@ -1000,6 +1021,8 @@ function buildHtmlSummary(
         html += stepBadge(inter.step) + ' <span class="time">' + formatTime(inter.date) + '</span>'
         if (inter.step === 'FEEDBACK') {
           html += '<div style="margin-top:2px;font-size:13px">' + feedbackLabel(inter.data) + '</div>'
+        } else if (inter.step === 'RECOMMENDATIONS') {
+          html += recommendationsHtml(inter.data)
         } else if (inter.step === 'REWIND') {
           html += '<div style="margin-top:2px;font-size:13px">' + rewindLabel(inter.data) + '</div>'
         } else if (inter.step === 'AWARD') {
