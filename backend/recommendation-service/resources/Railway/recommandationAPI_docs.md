@@ -1,7 +1,5 @@
 # Railway recommendation API
 
-Dec 21, 2026 · @Maroua
-
 Documentation of `RailwayManager` (`backend/recommendation-service/resources/Railway/manager.py`, branch `feat/Railway_human_exp` of the InteractiveAI repository), written from the code: `manager.py`, `sncf_recommender.py`, `mockRecommendations.py`, `api/views.py` and `api/schemas.py`.
 
 ## Overview
