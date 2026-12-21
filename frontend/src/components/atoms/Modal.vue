@@ -8,10 +8,10 @@
         color="secondary"
         type="button"
         @click="$emit('close', false)">
-        {{ $t('button.no') }}
+        {{ labels?.no ?? $t('button.no') }}
       </Button>
       <Button type="button" @click="$emit('close', true)">
-        {{ type === 'choice' ? $t('button.yes') : $t('button.ok') }}
+        {{ type === 'choice' ? (labels?.yes ?? $t('button.yes')) : $t('button.ok') }}
       </Button>
     </div>
   </dialog>
@@ -26,6 +26,8 @@ withDefaults(
   defineProps<{
     type: 'choice' | 'info'
     id?: UUID
+    /** Replace the Yes / No of a choice */
+    labels?: { yes: string; no: string }
   }>(),
   { id: uuid() }
 )

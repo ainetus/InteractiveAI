@@ -11,6 +11,8 @@ type Modal = {
   data: string
   type: 'choice' | 'info'
   callback?: (success: boolean) => void
+  /** Button labels replacing Yes / No, already translated */
+  labels?: { yes: string; no: string }
 }
 
 export const useAppStore = defineStore('app', () => {
@@ -22,7 +24,7 @@ export const useAppStore = defineStore('app', () => {
     bottom: true,
     left: true
   })
-  const _modals = ref<Required<Modal>[]>([])
+  const _modals = ref<(Modal & Required<Pick<Modal, 'id' | 'callback'>>)[]>([])
   const _card = ref<Card>()
   const status = reactive<{
     requests: { state: 'ERROR' | 'LOADING'; data: any }[]

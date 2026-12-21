@@ -4,6 +4,7 @@
     :id="modal.id"
     :key="modal.id"
     :type="modal.type"
+    :labels="modal.labels"
     @close="modal.callback">
     {{ modal.data }}
   </Modal>

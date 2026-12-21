@@ -48,6 +48,7 @@ async function login() {
   appStore.addModal({
     data: t('modal.consent.cognitive'),
     type: 'choice',
+    labels: { yes: t('modal.consent.accept'), no: t('modal.consent.decline') },
     callback: (success: boolean) => {
       setCognitiveConsent(success)
       consentPending.value = false

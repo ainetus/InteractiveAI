@@ -7,7 +7,19 @@
     <!-- `v-show`, not `v-if`: the chainer starts its JSON download in the same
          task as the message that ends the chain, and unmounting the frame under
          it would cancel that download. -->
-    <iframe v-show="!done" :src="url" :title="$t('survey.title')"></iframe>
+    <!-- Enlarged, the frame covers the whole window (not the screen): easier
+         to read on a small display -->
+    <div v-show="!done" class="survey-frame" :class="{ enlarged }">
+      <iframe :src="url" :title="$t('survey.title')"></iframe>
+      <Button
+        class="survey-enlarge"
+        :icon="$t(`survey.enlarged.${enlarged}`)"
+        :title="$t(`survey.enlarged.${enlarged}`)"
+        @click="enlarged = !enlarged">
+        <Minimize2 v-if="enlarged" />
+        <Maximize2 v-else />
+      </Button>
+    </div>
     <Button v-show="!done" color="secondary" @click="skip">{{ $t('survey.skip') }}</Button>
     <div v-if="done" class="flex flex-center flex-col h-100">
       <h1>{{ $t('survey.thanks') }}</h1>
@@ -16,6 +28,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import { Maximize2, Minimize2 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -41,6 +54,12 @@ const survey = ref(pendingSurvey())
 const url = computed(() => (survey.value ? surveyUrl(survey.value) : ''))
 const done = ref(false)
 
+/** The questionnaire enlarged to the size of the window; Escape shrinks it back */
+const enlarged = ref(false)
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') enlarged.value = false
+}
+
 /**
  * The chainer posts its aggregated answers to its embedder when the operator
  * presses Finish, and downloads them as a JSON file exactly as it does when
@@ -51,6 +70,7 @@ function onMessage(event: MessageEvent) {
   if (event.origin !== window.location.origin) return
   if (!event.data?.success || !event.data.allResults) return
   done.value = true
+  enlarged.value = false
   clearPendingSurvey()
 }
 
@@ -93,8 +113,14 @@ function leave() {
   })
 }
 
-onMounted(() => window.addEventListener('message', onMessage))
-onBeforeUnmount(() => window.removeEventListener('message', onMessage))
+onMounted(() => {
+  window.addEventListener('message', onMessage)
+  window.addEventListener('keydown', onKeydown)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('message', onMessage)
+  window.removeEventListener('keydown', onKeydown)
+})
 </script>
 <style scoped lang="scss">
 .survey {
@@ -107,12 +133,35 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
     text-align: center;
   }
 
+  &-frame {
+    position: relative;
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    background: var(--color-background);
+    border-radius: var(--radius-medium);
+
+    // Over the navbar too, under the modals (their backdrop is at 2000)
+    &.enlarged {
+      position: fixed;
+      inset: 0;
+      z-index: 1500;
+      border-radius: 0;
+    }
+  }
+
   iframe {
     flex: 1;
     width: 100%;
     border: none;
-    border-radius: var(--radius-medium);
+    border-radius: inherit;
     background: var(--color-background);
+  }
+
+  .cab-btn.survey-enlarge {
+    position: absolute;
+    top: var(--spacing-1);
+    right: var(--spacing-1);
   }
 
   .cab-btn {
