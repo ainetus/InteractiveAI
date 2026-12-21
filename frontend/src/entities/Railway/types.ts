@@ -22,6 +22,8 @@ export type Railway = {
   }
   Metadata: {
     event_type: 'PASSENGER' | 'INFRASTRUCTURE' | 'IMPACT' | 'HARDWARE'
+    /** The simulator's own id of the event (the mock's are "1" to "10") */
+    id_event?: string
     travel_plan?: { name: string; startDate: number; endDate?: number }[]
     id_train: string
     agent_id: string

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>System understanding</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main id="app"></main>
+  <script src="assets/questionnaire.js"></script>
+  <script>
+    const PU = 'Perceived understanding';
+    const FU = 'Factual understanding';
+
+    Questionnaire.render({
+      id: 'comprehension',
+      title: 'Understanding questionnaire',
+      subtitle: 'Understanding — English version',
+      sections: [
+        {
+          title: 'Part A — Perceived understanding',
+          subtitle: 'Perceived Understanding',
+          instruction: 'For each statement, indicate how much you agree.',
+          legend: true,
+          items: [
+            { type: 'likert7', construct: PU, code: 'PU1', text: 'I understood what the system was doing.' },
+            { type: 'likert7', construct: PU, code: 'PU2', text: 'I understood how the system determined which recommendations to prioritise.' },
+            { type: 'likert7', construct: PU, code: 'PU3', text: 'I understood why some recommendations were presented before others.' },
+          ],
+        },
+        {
+          title: 'Part B — Factual / conceptual understanding',
+          subtitle: 'Factual / Conceptual Understanding',
+          instruction: 'For each question, select a single answer.',
+          items: [
+            {
+              type: 'choice', construct: FU, code: 'Q1',
+              text: 'What criteria does the system mainly rely on to determine which recommendations to prioritise or present?',
+              options: [
+                { value: 'A', label: 'The KPIs selected by the operator and the weights given to them.' },
+                { value: 'B', label: 'The knowledge of domain experts and predefined rules.' },
+                { value: 'C', label: 'The KPI selected by the operator and the associated threshold.' },
+                { value: 'D', label: 'The order manually set by the operator.' },
+              ],
+            },
+            {
+              type: 'choice', construct: FU, code: 'Q2',
+              text: 'Which information provided by the operator influences the prioritisation mechanism in this feature?',
+              options: [
+                { value: 'A', label: 'The selected KPI and the associated threshold value.' },
+                { value: 'B', label: 'The order in which the operator wants the recommendations to be displayed.' },
+                { value: 'C', label: 'No KPI or threshold configuration is needed; prioritisation relies on domain expertise.' },
+                { value: 'D', label: 'The selected KPIs and the weights given to them.' },
+              ],
+            },
+            {
+              type: 'choice', construct: FU, code: 'Q3',
+              text: 'Why are some recommendations presented before others, or why are some recommendations presented rather than others?',
+              options: [
+                { value: 'A', label: 'Because the system presents the recommendations at random.' },
+                { value: 'B', label: 'Because the system takes into account the weights given to the KPIs selected by the operator.' },
+                { value: 'C', label: 'Because the system takes into account the threshold set by the operator for the selected KPI.' },
+                { value: 'D', label: 'Because the system applies the knowledge of domain experts and predefined rules.' },
+              ],
+            },
+          ],
+        },
+      ],
+      compute(a) {
+        return [
+          { code: 'PU_moyenne', label: 'Perceived understanding (mean 1–7)', value: Questionnaire.mean([a.PU1, a.PU2, a.PU3]) },
+        ];
+      },
+    });
+  </script>
+</body>
+</html>

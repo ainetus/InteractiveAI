@@ -25,13 +25,33 @@ export type TransportPlanRequest = Partial<Action<'Railway'>> & {
  * A real simulator publishes its incidents on its own and has no
  * such endpoint. Silent: there is nothing for the operator to do about a failure.
  */
-export function startExperimentSession(sessionId: string, lang: string) {
+/**
+ * Asks the mock simulator for the session's incidents. `user` is the operator's
+ * login: the simulator may give some accounts (e.g. a training one) only part
+ * of its scenarios.
+ */
+export function startExperimentSession(sessionId: string, lang: string, user?: string) {
   return http.post<{ message: string; published: boolean }>(
     import.meta.env.VITE_RAILWAY_SIMU + '/experiment/start',
-    { session_id: sessionId, lang },
+    { session_id: sessionId, lang, user },
     { _silent: true }
   )
 }
+
+/**
+ * Tells the mock simulator what the operator did on an event (`id_event` of the
+ * simulator, i.e. the card's `metadata.id_event`), so that its storyline moves on.
+ */
+export function notifyExperimentAction(sessionId: string, action: ExperimentAction, idEvent: string) {
+  return http.post<{ message: string; handled: boolean }>(
+    import.meta.env.VITE_RAILWAY_SIMU + '/experiment/action',
+    { session_id: sessionId, action, id_event: idEvent },
+    { _silent: true }
+  )
+}
+
+/** ask_help: the operator asked the assistant for help; apply: they applied a recommendation */
+export type ExperimentAction = 'ask_help' | 'apply'
 
 export function applyRecommendation(data: TransportPlanRequest) {
   return http.post<{ message: string }>(

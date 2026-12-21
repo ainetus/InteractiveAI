@@ -138,6 +138,40 @@
       "groups": []
     },
     {
+      "id": "54818e53-c38b-44a9-8ad7-087b0c331dd7",
+      "createdTimestamp": 1557499482370,
+      "username": "railway_training",
+      "enabled": true,
+      "totp": false,
+      "emailVerified": false,
+      "attributes": {
+        "entitiesId": ["Railway"],
+        "groups": []
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "hashedSaltedValue": "dD2BxsdcXiP8llVoM/YgTxWFPUYWDJ2oyYXvEBZSHADbNplTDk4GgHL5YJKCLbSE4ju2Itho510sFIDLjQrw7A==",
+          "salt": "r2KO+r+7+qzvDWnN9Uer+A==",
+          "hashIterations": 27500,
+          "counter": 0,
+          "algorithm": "pbkdf2-sha256",
+          "digits": 0,
+          "period": 0,
+          "createdDate": 1557499490489,
+          "config": {}
+        }
+      ],
+      "disableableCredentialTypes": ["password"],
+      "requiredActions": [],
+      "realmRoles": ["uma_authorization", "offline_access"],
+      "clientRoles": {
+        "account": ["view-profile", "manage-account"]
+      },
+      "notBefore": 0,
+      "groups": []
+    },
+    {
       "id": "d87d0a32-0ce9-4890-9b1c-0bde18df1977",
       "createdTimestamp": 1557499437664,
       "username": "service-account-opfab-client",

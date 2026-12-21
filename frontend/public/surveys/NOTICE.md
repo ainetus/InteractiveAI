@@ -78,3 +78,31 @@ possible so an upstream update stays easy to re-apply:
    `power-grid-evaluation-fr.html`). A chain given per language
    (`{ fr: [...], en: [...] }`) first asks the operator to pick one, and the
    language is recorded with the answers (`participantData.language`).
+6. **`surveychainer.html`** reads `?lang=`: InteractiveAI passes the language
+   chosen at login, and a chain that has it plays it without asking.
+
+## Railway questionnaires (`railway/`)
+
+Not from hmisurveys, so the GPL-3.0 above does not apply to them: the Railway
+chain (`CHAINS.Railway` in `surveychainer.html`) plays the team's own
+questionnaires, in French, received as `questionnaires.zip` (2026-12-21):
+`nasa-tlx.html`, `comprehension.html`, `tam3.html`, `gaais.html` and their
+shared `assets/questionnaire.js` and `assets/style.css`.
+
+The French pages are copied unmodified. The English ones, `*-en.html`, were
+written for InteractiveAI (2026-12-21): the published wording for NASA-TLX
+(rating scale definitions), TAM3 and GAAIS, a translation for `comprehension`.
+They keep the French pages' item codes and score codes, so answers in both
+languages can be pooled; the operator picks the language before the survey
+starts. `assets/questionnaire.js` was changed:
+
+1. Opened in an iframe (by the chainer), a questionnaire posts its answers and
+   scores to `window.parent` (`success: true`) instead of downloading a CSV
+   file, and hides its link to the (absent) list of questionnaires. Opened on
+   its own, it behaves as received.
+2. It renders the `likert` item type with its own scale (`scale.labels`,
+   `anchors`, `showLabels`) and shuffles the sections marked `shuffle: true`,
+   recording the order shown (`ordre_presentation`): `gaais.html` uses both,
+   which the engine received with it did not support.
+3. Its own texts (buttons, scale labels, messages) follow the page's
+   `<html lang>`: French, or English for the `*-en.html` pages.

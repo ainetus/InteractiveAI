@@ -73,6 +73,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
+import { currentLanguage } from '@/plugins/i18n'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useCardsStore } from '@/stores/cards'
@@ -151,7 +152,7 @@ function leave() {
     return
   }
 
-  requestSurvey({ sessionId, useCase })
+  requestSurvey({ sessionId, useCase, lang: currentLanguage() })
   router.push({ name: 'survey' })
 }
 </script>

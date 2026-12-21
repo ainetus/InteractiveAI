@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attitudes envers l'IA</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main id="app"></main>
+  <script src="assets/questionnaire.js"></script>
+  <script>
+    // General Attitudes towards Artificial Intelligence Scale (GAAIS)
+    // Schepman & Rodway (2020), Computers in Human Behavior Reports, 1, 100014. Traduction française.
+    // 12 items positifs, 8 items négatifs, échelle en 5 points, items présentés dans un ordre aléatoire.
+    const SCALE = {
+      labels: ["Pas du tout d'accord", "Plutôt pas d'accord", 'Neutre', "Plutôt d'accord", "Tout à fait d'accord"],
+      anchors: ["Pas du tout d'accord", 'Neutre', "Tout à fait d'accord"],
+      showLabels: true,
+    };
+    const POS = 'Positive';
+    const NEG = 'Négative';
+    const L = (code, construct, text) => ({ type: 'likert', scale: SCALE, code, construct, text, showCode: false });
+
+    const POSITIVE = [
+      L('POS1',  POS, "Je suis intéressé(e) par l'utilisation de systèmes d'intelligence artificielle dans ma vie quotidienne."),
+      L('POS2',  POS, "Il existe de nombreuses applications bénéfiques de l'intelligence artificielle."),
+      L('POS3',  POS, "L'intelligence artificielle est passionnante."),
+      L('POS4',  POS, "L'intelligence artificielle peut offrir de nouvelles opportunités économiques à notre pays."),
+      L('POS5',  POS, "J'aimerais utiliser l'intelligence artificielle dans mon propre travail."),
+      L('POS6',  POS, "Un agent doté d'intelligence artificielle serait meilleur qu'un employé dans de nombreux emplois routiniers."),
+      L('POS7',  POS, "Je suis impressionné(e) par ce que l'intelligence artificielle peut faire."),
+      L('POS8',  POS, "L'intelligence artificielle peut avoir des effets positifs sur le bien-être des personnes."),
+      L('POS9',  POS, "Les systèmes d'intelligence artificielle peuvent aider les gens à se sentir plus heureux."),
+      L('POS10', POS, "Les systèmes d'intelligence artificielle peuvent être plus performants que les humains."),
+      L('POS11', POS, "Une grande partie de la société bénéficiera d'un avenir rempli d'intelligence artificielle."),
+      L('POS12', POS, "Pour les transactions routinières, je préférerais interagir avec un système d'intelligence artificielle plutôt qu'avec un humain."),
+    ];
+    const NEGATIVE = [
+      L('NEG1', NEG, "Je pense que l'intelligence artificielle est dangereuse."),
+      L('NEG2', NEG, "Les organisations utilisent l'intelligence artificielle de manière contraire à l'éthique."),
+      L('NEG3', NEG, "Je trouve l'intelligence artificielle menaçante."),
+      L('NEG4', NEG, "L'intelligence artificielle est utilisée pour espionner les gens."),
+      L('NEG5', NEG, "Je frissonne de malaise quand je pense aux utilisations futures de l'intelligence artificielle."),
+      L('NEG6', NEG, "L'intelligence artificielle pourrait prendre le contrôle des gens."),
+      L('NEG7', NEG, "Je pense que les systèmes d'intelligence artificielle font beaucoup d'erreurs."),
+      L('NEG8', NEG, "Les gens comme moi vont souffrir si l'intelligence artificielle est de plus en plus utilisée."),
+    ];
+
+    Questionnaire.render({
+      id: 'gaais',
+      title: "Échelle d'attitudes générales envers l'IA",
+      subtitle: 'General Attitudes towards Artificial Intelligence Scale (GAAIS, Schepman & Rodway, 2020) — version française',
+      sections: [
+        {
+          title: "Attitudes envers l'intelligence artificielle",
+          instruction: "Nous nous intéressons à vos attitudes envers l'intelligence artificielle (IA). Par IA, nous entendons des dispositifs capables d'accomplir des tâches qui nécessiteraient habituellement l'intelligence humaine. Il peut s'agir d'ordinateurs, de robots ou d'autres dispositifs matériels, éventuellement équipés de capteurs ou de caméras. Veuillez compléter l'échelle suivante en indiquant votre réponse à chaque affirmation.",
+          shuffle: true,
+          items: POSITIVE.concat(NEGATIVE),
+        },
+      ],
+      compute(a) {
+        const m = Questionnaire.mean;
+        const neg = NEGATIVE.map(i => a[i.code]);
+        return [
+          { code: 'POS_moyenne',      label: 'Sous-échelle positive (moyenne 1–5)',                                   value: m(POSITIVE.map(i => a[i.code])) },
+          { code: 'NEG_moyenne_inv',  label: 'Sous-échelle négative, items inversés (moyenne 1–5, élevé = attitude favorable)', value: m(neg.map(x => 6 - x)) },
+          { code: 'NEG_moyenne_brute', label: 'Sous-échelle négative, brute (moyenne 1–5, élevé = attitude défavorable)',     value: m(neg) },
+        ];
+      },
+    });
+  </script>
+</body>
+</html>

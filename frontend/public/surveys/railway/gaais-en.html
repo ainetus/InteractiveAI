@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attitudes towards AI</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main id="app"></main>
+  <script src="assets/questionnaire.js"></script>
+  <script>
+    // General Attitudes towards Artificial Intelligence Scale (GAAIS)
+    // Schepman & Rodway (2020), Computers in Human Behavior Reports, 1, 100014. Original English items.
+    // 12 positive items, 8 negative items, 5-point scale, items presented in random order.
+    const SCALE = {
+      labels: ['Strongly disagree', 'Somewhat disagree', 'Neutral', 'Somewhat agree', 'Strongly agree'],
+      anchors: ['Strongly disagree', 'Neutral', 'Strongly agree'],
+      showLabels: true,
+    };
+    // Same item codes as the French version, so answers can be pooled
+    const POS = 'Positive';
+    const NEG = 'Negative';
+    const L = (code, construct, text) => ({ type: 'likert', scale: SCALE, code, construct, text, showCode: false });
+
+    const POSITIVE = [
+      L('POS1',  POS, 'I am interested in using artificially intelligent systems in my daily life.'),
+      L('POS2',  POS, 'There are many beneficial applications of Artificial Intelligence.'),
+      L('POS3',  POS, 'Artificial Intelligence is exciting.'),
+      L('POS4',  POS, 'Artificial Intelligence can provide new economic opportunities for this country.'),
+      L('POS5',  POS, 'I would like to use Artificial Intelligence in my own job.'),
+      L('POS6',  POS, 'An artificially intelligent agent would be better than an employee in many routine jobs.'),
+      L('POS7',  POS, 'I am impressed by what Artificial Intelligence can do.'),
+      L('POS8',  POS, "Artificial Intelligence can have positive impacts on people's wellbeing."),
+      L('POS9',  POS, 'Artificially intelligent systems can help people feel happier.'),
+      L('POS10', POS, 'Artificially intelligent systems can perform better than humans.'),
+      L('POS11', POS, 'Much of society will benefit from a future full of Artificial Intelligence.'),
+      L('POS12', POS, 'For routine transactions, I would rather interact with an artificially intelligent system than with a human.'),
+    ];
+    const NEGATIVE = [
+      L('NEG1', NEG, 'I think Artificial Intelligence is dangerous.'),
+      L('NEG2', NEG, 'Organisations use Artificial Intelligence unethically.'),
+      L('NEG3', NEG, 'I find Artificial Intelligence sinister.'),
+      L('NEG4', NEG, 'Artificial Intelligence is used to spy on people.'),
+      L('NEG5', NEG, 'I shiver with discomfort when I think about future uses of Artificial Intelligence.'),
+      L('NEG6', NEG, 'Artificial Intelligence might take control of people.'),
+      L('NEG7', NEG, 'I think artificially intelligent systems make many errors.'),
+      L('NEG8', NEG, 'People like me will suffer if Artificial Intelligence is used more and more.'),
+    ];
+
+    Questionnaire.render({
+      id: 'gaais',
+      title: 'General Attitudes towards AI Scale',
+      subtitle: 'General Attitudes towards Artificial Intelligence Scale (GAAIS, Schepman & Rodway, 2020) — English version',
+      sections: [
+        {
+          title: 'Attitudes towards Artificial Intelligence',
+          instruction: 'We are interested in your attitudes towards Artificial Intelligence (AI). By Artificial Intelligence we mean devices that can perform tasks that would usually require human intelligence. Please note that these can be computers, robots or other hardware devices, possibly augmented with sensors or cameras, etc. Please complete the following scale, indicating your response to each item.',
+          shuffle: true,
+          items: POSITIVE.concat(NEGATIVE),
+        },
+      ],
+      compute(a) {
+        const m = Questionnaire.mean;
+        const neg = NEGATIVE.map(i => a[i.code]);
+        return [
+          { code: 'POS_moyenne',       label: 'Positive subscale (mean 1–5)',                                         value: m(POSITIVE.map(i => a[i.code])) },
+          { code: 'NEG_moyenne_inv',   label: 'Negative subscale, reversed items (mean 1–5, high = favourable attitude)',   value: m(neg.map(x => 6 - x)) },
+          { code: 'NEG_moyenne_brute', label: 'Negative subscale, raw (mean 1–5, high = unfavourable attitude)',           value: m(neg) },
+        ];
+      },
+    });
+  </script>
+</body>
+</html>

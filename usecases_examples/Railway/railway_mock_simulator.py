@@ -10,9 +10,16 @@ No Railway simulator ships with this repository, so this script plays its part:
            (POST <VITE_RAILWAY_SIMU>/transport_plan) and prints it, and
            republishes the context every 10 s like a running simulator.
            For human experiments, a UI built with VITE_RAILWAY_SESSION_EVENTS=true
-           posts <VITE_RAILWAY_SIMU>/experiment/start when it gets its first
-           context of a session: the 10 events are then published, once per
-           session, in the language the UI sends ("en" or "fr"). (A real
+           posts <VITE_RAILWAY_SIMU>/experiment/start once a session has a
+           context and the operator has chosen the recommendation mode (the
+           choice popup): the events are then published, once per session, in
+           the language the UI sends ("en" or "fr"), depending on the login
+           the UI sends:
+             - railway_user plays the interactive storyline (STORYLINE_USERS):
+               events come one after the other as the operator acts, which
+               the UI reports to <VITE_RAILWAY_SIMU>/experiment/action;
+             - railway_training gets events 1 and 2 at once (SCENARIOS_BY_USER);
+             - any other account gets the 10 events at once. (A real
            simulator publishes its incidents on its own; the UI only calls this
            endpoint in experiment builds.)
 
@@ -47,6 +54,7 @@ STATIONS = {
     "Chatellerault": (46.8178, 0.5466),
     "Poitiers": (46.5823, 0.3333),
     "Angouleme": (45.6535, 0.1650),
+    "Libourne": (44.9153, -0.2436),
     "Bordeaux St Jean": (44.8256, -0.5562),
 }
 
@@ -94,7 +102,7 @@ EVENTS = [
         "event_type": "PASSENGER",
         "id_train": "TGV 8515",
         "delay": 30,
-        "route": ["Paris Montparnasse", "Poitiers", "Angouleme", "Bordeaux St Jean"],
+        "route": ["Paris Montparnasse", "Poitiers", "Angouleme", "Libourne", "Bordeaux St Jean"],
     },
     {
         "id_event": "3",
@@ -108,21 +116,21 @@ EVENTS = [
         "event_type": "HARDWARE",
         "id_train": "TGV 8533",
         "delay": 60,
-        "route": ["Paris Montparnasse", "Angouleme", "Bordeaux St Jean"],
+        "route": ["Paris Montparnasse", "Angouleme", "Libourne", "Bordeaux St Jean"],
     },
     {
         "id_event": "4",
-        "title": "Signalling failure near Poitiers",
+        "title": "Installation fault at Poitiers",
         "description": "Signals out of order over 12 km north of Poitiers; TGV 8541 stopped at a red signal.",
         "fr": {
-            "title": "Panne de signalisation près de Poitiers",
+            "title": "Dérangement d'installation à Poitiers",
             "description": "Signaux hors service sur 12 km au nord de Poitiers ; le TGV 8541 est arrêté à un signal fermé.",
         },
         "criticality": "HIGH",
         "event_type": "INFRASTRUCTURE",
         "id_train": "TGV 8541",
         "delay": 45,
-        "route": ["Paris Montparnasse", "St Pierre des Corps", "Poitiers", "Angouleme", "Bordeaux St Jean"],
+        "route": ["Paris Montparnasse", "St Pierre des Corps", "Poitiers", "Angouleme", "Libourne", "Bordeaux St Jean"],
     },
     {
         "id_event": "5",
@@ -150,7 +158,7 @@ EVENTS = [
         "event_type": "INFRASTRUCTURE",
         "id_train": "TGV 8547",
         "delay": 15,
-        "route": ["Paris Montparnasse", "Poitiers", "Angouleme", "Bordeaux St Jean"],
+        "route": ["Paris Montparnasse", "Poitiers", "Angouleme", "Libourne", "Bordeaux St Jean"],
     },
     {
         "id_event": "7",
@@ -178,7 +186,7 @@ EVENTS = [
         "event_type": "HARDWARE",
         "id_train": "TGV 8521",
         "delay": 10,
-        "route": ["Paris Montparnasse", "Poitiers", "Angouleme", "Bordeaux St Jean"],
+        "route": ["Paris Montparnasse", "Poitiers", "Angouleme", "Libourne", "Bordeaux St Jean"],
     },
     {
         "id_event": "9",
@@ -192,7 +200,7 @@ EVENTS = [
         "event_type": "PASSENGER",
         "id_train": "TGV 8537",
         "delay": 40,
-        "route": ["Paris Montparnasse", "Poitiers", "Angouleme", "Bordeaux St Jean"],
+        "route": ["Paris Montparnasse", "Poitiers", "Angouleme", "Libourne", "Bordeaux St Jean"],
     },
     {
         "id_event": "10",
@@ -206,9 +214,32 @@ EVENTS = [
         "event_type": "IMPACT",
         "id_train": "TGV 8561",
         "delay": 25,
-        "route": ["Paris Montparnasse", "Poitiers", "Angouleme", "Bordeaux St Jean"],
+        "route": ["Paris Montparnasse", "Poitiers", "Angouleme", "Libourne", "Bordeaux St Jean"],
     },
 ]
+
+
+# Accounts that get only some of the events when their session starts (id_event
+# list, keyed by login in lower case, as Keycloak gives it); the others get them all.
+SCENARIOS_BY_USER = {
+    "railway_training": ["1", "2"],
+}
+
+
+# Accounts whose session plays the interactive storyline (see Storyline)
+STORYLINE_USERS = {"railway_user"}
+
+# Seconds between an operator's action and what it sets off in the storyline
+STORYLINE_DELAY = 5
+
+
+def _login_key(user):
+    return (user or "").strip().lower()
+
+
+def scenarios_for(user):
+    """The id_event a user's session gets at once, or None for all of them."""
+    return SCENARIOS_BY_USER.get(_login_key(user))
 
 
 def request(method, url, body=None, token=None, form=False):
@@ -289,8 +320,12 @@ def publish(args):
         publish_events(args.url, token, args.only, args.lang)
 
 
-def publish_events(url, token, only=None, lang="en"):
-    """Posts the events (all of them, or those whose id_event is in `only`), in English or French."""
+def publish_events(url, token, only=None, lang="en", criticality=None):
+    """Posts the events (all of them, or those whose id_event is in `only`), in English or French.
+
+    `criticality` replaces the events' own one: posting an event again updates
+    its card (the event service keeps one per id_event, train and type).
+    """
     now = datetime.now(timezone.utc)
     positions = {t[0]: t[1] for t in TRAINS}
     for event in EVENTS:
@@ -302,7 +337,7 @@ def publish_events(url, token, only=None, lang="en"):
             "use_case": "Railway",
             "title": texts["title"],
             "description": texts["description"],
-            "criticality": event["criticality"],
+            "criticality": criticality or event["criticality"],
             "start_date": now.isoformat(),
             "end_date": (now + timedelta(hours=2)).isoformat(),
             "data": {
@@ -320,16 +355,97 @@ def publish_events(url, token, only=None, lang="en"):
             },
         }
         request("POST", f"{url}/cab_event/api/v1/events", payload, token)
-        print(f"event {event['id_event']}: {event['criticality']:6s} {texts['title']}", flush=True)
+        print(time.strftime("%H:%M:%S"), f"event {event['id_event']}: {criticality or event['criticality']:6s} {texts['title']}", flush=True)
+
+
+def remove_mock_events(url, token):
+    """Deletes the events this mock published earlier (still on the board if the
+    last operator kept their alerts at logout), so a storyline starts afresh."""
+    removed = 0
+    for event in request("GET", f"{url}/cab_event/api/v1/events", token=token) or []:
+        if event.get("use_case") == "Railway" and (event.get("data") or {}).get("simulation_name") == "railway-mock":
+            request("DELETE", f"{url}/cab_event/api/v1/event/{event['id_event']}", token=token)
+            removed += 1
+    if removed:
+        print(time.strftime("%H:%M:%S"), f"removed {removed} event(s) left from an earlier session", flush=True)
+
+
+class Storyline:
+    """The interactive storyline of a railway_user session.
+
+    1. Two events at once: 4 "Installation fault at Poitiers" (red) and
+       2 "Passenger taken ill on board" (orange).
+    2. The operator asks for help on any event: 5 s later, the passenger taken
+       ill turns red (unless a recommendation was already applied to it).
+    3. The operator applies a first recommendation: 5 s later comes
+       3 "Rolling stock failure approaching Bordeaux" (red).
+    4. The operator asks for help on that one: 1 "Catenary failure near St
+       Pierre des Corps" (red) comes at once, 5 s later 6 "Heat-related speed
+       restriction near Angouleme" (green).
+    Each step happens once per session.
+    """
+
+    def __init__(self, args, session_id, lang):
+        self.args = args
+        self.session_id = session_id
+        self.lang = lang
+        self.lock = threading.Lock()
+        self.done = set()  # steps already set off
+        self.applied = set()  # id_event of the events a recommendation was applied to
+
+    def _publish(self, only, criticality=None):
+        try:
+            args = self.args
+            publish_events(args.url, login(args.url, args.user, args.password), only, self.lang, criticality)
+        except (Exception, SystemExit) as err:  # request() exits on HTTP errors
+            print(time.strftime("%H:%M:%S"), f"session {self.session_id}: cannot publish {only} ({err})", flush=True)
+
+    def _later(self, delay, function, *args):
+        timer = threading.Timer(delay, function, args)
+        timer.daemon = True
+        timer.start()
+
+    def _once(self, step):
+        """True the first time a step is set off."""
+        with self.lock:
+            if step in self.done:
+                return False
+            self.done.add(step)
+            return True
+
+    def start(self):
+        args = self.args
+        remove_mock_events(args.url, login(args.url, args.user, args.password))
+        self._publish(["4", "2"])
+
+    def _escalate(self):
+        with self.lock:
+            if "2" in self.applied:
+                return
+        self._publish(["2"], criticality="HIGH")
+
+    def on_action(self, action, id_event):
+        if action == "ask_help":
+            if self._once("escalate"):
+                self._later(STORYLINE_DELAY, self._escalate)
+            if id_event == "3" and self._once("last_two"):
+                self._publish(["1"])
+                self._later(STORYLINE_DELAY, self._publish, ["6"])
+        elif action == "apply":
+            with self.lock:
+                self.applied.add(id_event)
+            if self._once("third"):
+                self._later(STORYLINE_DELAY, self._publish, ["3"])
 
 
 class TransportPlanHandler(BaseHTTPRequestHandler):
     """Receives what the UI sends: the applied recommendation, and the start of
     an operator's session. Sends CORS headers: the browser posts here directly."""
 
-    # Set by serve(): the platform to publish to, and the sessions already given their events
+    # Set by serve(): the platform to publish to. Sessions already given their
+    # events, by id: their Storyline, or None when they got them all at once
     args = None
-    sessions = set()
+    sessions = {}
     sessions_lock = threading.Lock()
 
     def _cors(self):
@@ -344,7 +460,7 @@ class TransportPlanHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.rstrip("/")
-        if path not in ("/transport_plan", "/experiment/start"):
+        if path not in ("/transport_plan", "/experiment/start", "/experiment/action"):
             self.send_response(404)
             self._cors()
             self.end_headers()
@@ -353,33 +469,61 @@ class TransportPlanHandler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(length) or b"{}")
         if path == "/experiment/start":
             lang = "fr" if body.get("lang") == "fr" else "en"
-            answer = self._start_session(str(body.get("session_id") or ""), lang)
+            answer = self._start_session(str(body.get("session_id") or ""), lang, body.get("user"))
+        elif path == "/experiment/action":
+            answer = self._session_action(str(body.get("session_id") or ""), body.get("action"), str(body.get("id_event") or ""))
         else:
             print(time.strftime("%H:%M:%S"), "applied recommendation:", json.dumps(body, ensure_ascii=False), flush=True)
             answer = {"message": "Transport plan received by the mock simulator"}
         self._reply(answer)
 
-    def _start_session(self, session_id, lang="en"):
+    def _start_session(self, session_id, lang="en", user=None):
         """Publishes the events once per operator session, when its UI gets its first context,
         in the operator's language."""
         if not session_id:
             return {"message": "session_id missing", "published": False}
+        storyline = Storyline(self.args, session_id, lang) if _login_key(user) in STORYLINE_USERS else None
         with self.sessions_lock:
             if session_id in self.sessions:
                 return {"message": "Events already published for this session", "published": False}
-            self.sessions.add(session_id)
-        print(time.strftime("%H:%M:%S"), f"session {session_id}: publishing the events ({lang})", flush=True)
-        threading.Thread(target=self._publish_events, args=(session_id, lang), daemon=True).start()
+            self.sessions[session_id] = storyline
+        if storyline:
+            print(time.strftime("%H:%M:%S"), f"session {session_id} ({user}): storyline ({lang})", flush=True)
+            threading.Thread(target=self._start_storyline, args=(session_id, storyline), daemon=True).start()
+            return {"message": "Storyline started for this session", "published": True}
+        only = scenarios_for(user)
+        which = "all the events" if only is None else "events " + ", ".join(only)
+        print(time.strftime("%H:%M:%S"), f"session {session_id} ({user or 'unknown user'}): publishing {which} ({lang})", flush=True)
+        threading.Thread(target=self._publish_events, args=(session_id, lang, only), daemon=True).start()
         return {"message": "Events published for this session", "published": True}
 
-    def _publish_events(self, session_id, lang):
-        args = self.args
+    def _start_storyline(self, session_id, storyline):
         try:
-            publish_events(args.url, login(args.url, args.user, args.password), lang=lang)
+            storyline.start()
         except (Exception, SystemExit) as err:  # request() exits on HTTP errors
             # Let the UI try again with its next context
             with self.sessions_lock:
-                self.sessions.discard(session_id)
+                self.sessions.pop(session_id, None)
+            print(time.strftime("%H:%M:%S"), f"session {session_id}: cannot start the storyline ({err})", flush=True)
+
+    def _session_action(self, session_id, action, id_event):
+        """What the operator did (ask_help, apply) on an event: moves its storyline on."""
+        with self.sessions_lock:
+            storyline = self.sessions.get(session_id)
+        if storyline is None:
+            return {"message": "No storyline for this session", "handled": False}
+        print(time.strftime("%H:%M:%S"), f"session {session_id}: {action} on event {id_event}", flush=True)
+        storyline.on_action(action, id_event)
+        return {"message": "Action received", "handled": True}
+
+    def _publish_events(self, session_id, lang, only=None):
+        args = self.args
+        try:
+            publish_events(args.url, login(args.url, args.user, args.password), only, lang)
+        except (Exception, SystemExit) as err:  # request() exits on HTTP errors
+            # Let the UI try again with its next context
+            with self.sessions_lock:
+                self.sessions.pop(session_id, None)
             print(time.strftime("%H:%M:%S"), f"session {session_id}: cannot publish the events ({err})", flush=True)
 
     def _reply(self, payload):

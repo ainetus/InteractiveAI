@@ -542,6 +542,9 @@ data:
         - login: railway_user
           groups: ["Planner", "ReadOnly"]
           entities: ["Railway"]
+        - login: railway_training
+          groups: ["Planner", "ReadOnly"]
+          entities: ["Railway"]
         - login: orange_user
           groups: [ "PowerGrid","ADMIN","ReadOnly","Dispatcher"]
           entities: [ "ORANGE" ]

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NASA-TLX</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main id="app"></main>
+  <script src="assets/questionnaire.js"></script>
+  <script>
+    // Dimensions du NASA-TLX (Hart & Staveland, 1988) — formulation française
+    const DIMS = [
+      { code: 'MD', title: 'Exigence mentale', low: 'Faible', high: 'Élevée',
+        text: "Quelle a été l'importance de l'activité mentale et intellectuelle requise (réflexion, décision, calcul, mémorisation, observation, recherche…) ? La tâche vous a-t-elle paru simple, nécessitant peu d'attention, ou difficile et complexe, exigeant beaucoup d'attention ?" },
+      { code: 'PD', title: 'Exigence physique', low: 'Faible', high: 'Élevée',
+        text: "Quelle a été l'importance de l'effort physique requis (pousser, tirer, tourner, appuyer, manipuler, activer…) ? La tâche vous a-t-elle paru facile, peu fatigante et calme, ou pénible, fatigante et active ?" },
+      { code: 'TD', title: 'Exigence temporelle', low: 'Faible', high: 'Élevée',
+        text: "Quelle a été l'importance de la pression temporelle causée par le rythme auquel les tâches ou éléments de tâche devaient être réalisés ? Le rythme était-il lent et tranquille, ou rapide et précipité ?" },
+      { code: 'OP', title: 'Performance', low: 'Bonne', high: 'Mauvaise',
+        text: "Dans quelle mesure pensez-vous avoir réussi à atteindre les objectifs de la tâche ? Êtes-vous satisfait(e) de votre performance dans l'accomplissement de ces objectifs ?" },
+      { code: 'EF', title: 'Effort', low: 'Faible', high: 'Élevé',
+        text: "Quel degré d'effort (mental et physique) avez-vous dû fournir pour atteindre votre niveau de performance ?" },
+      { code: 'FR', title: 'Frustration', low: 'Faible', high: 'Élevée',
+        text: "Pendant la tâche, vous êtes-vous senti(e) plutôt en sécurité, détendu(e), content(e) et satisfait(e), ou plutôt anxieux(se), irrité(e), stressé(e) et contrarié(e) ?" },
+    ];
+
+    // 15 comparaisons par paires
+    const PAIRS = [];
+    for (let i = 0; i < DIMS.length; i++)
+      for (let j = i + 1; j < DIMS.length; j++)
+        PAIRS.push([DIMS[i], DIMS[j]]);
+
+    Questionnaire.render({
+      id: 'nasa-tlx',
+      title: 'NASA-TLX — Charge de travail',
+      subtitle: 'Évaluez la tâche que vous venez de réaliser.',
+      sections: [
+        {
+          title: 'Partie 1 — Évaluation des dimensions',
+          instruction: "Pour chaque dimension, déplacez le curseur à l'endroit qui correspond le mieux à votre ressenti pendant la tâche. Chaque échelle va de 0 à 100 par pas de 5.",
+          items: DIMS.map(d => ({
+            type: 'slider', code: d.code, construct: d.title, title: d.title,
+            text: d.text, low: d.low, high: d.high, showCode: false,
+          })),
+        },
+        {
+          title: 'Partie 2 — Comparaisons par paires',
+          instruction: 'Pour chaque paire, choisissez la dimension qui a le plus contribué à la charge de travail de la tâche que vous venez de réaliser.',
+          items: PAIRS.map(([a, b]) => ({
+            type: 'pair', code: 'P_' + a.code + '_' + b.code, construct: 'Pondération',
+            a: { value: a.code, label: a.title }, b: { value: b.code, label: b.title },
+          })),
+        },
+      ],
+      compute(ans) {
+        const weights = Object.fromEntries(DIMS.map(d => [d.code, 0]));
+        PAIRS.forEach(([a, b]) => { const w = ans['P_' + a.code + '_' + b.code]; if (w) weights[w] += 1; });
+        const raw = Questionnaire.mean(DIMS.map(d => ans[d.code]));
+        const weighted = Math.round(DIMS.reduce((s, d) => s + ans[d.code] * weights[d.code], 0) / 15 * 100) / 100;
+        return [
+          ...DIMS.map(d => ({ code: 'W_' + d.code, label: 'Poids — ' + d.title, value: weights[d.code] })),
+          { code: 'RTLX', label: 'Score brut (Raw TLX, 0–100)', value: raw },
+          { code: 'WWL',  label: 'Score pondéré (0–100)',       value: weighted },
+        ];
+      },
+    });
+  </script>
+</body>
+</html>

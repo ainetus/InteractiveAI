@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compréhension du système</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main id="app"></main>
+  <script src="assets/questionnaire.js"></script>
+  <script>
+    const PU = 'Compréhension perçue';
+    const FU = 'Compréhension factuelle';
+
+    Questionnaire.render({
+      id: 'comprehension',
+      title: 'Questionnaire de compréhension',
+      subtitle: 'Understanding — version française',
+      sections: [
+        {
+          title: 'Partie A — Compréhension perçue',
+          subtitle: 'Perceived Understanding',
+          instruction: "Pour chaque affirmation, indiquez votre degré d'accord.",
+          legend: true,
+          items: [
+            { type: 'likert7', construct: PU, code: 'PU1', text: "J'ai compris ce que faisait le système." },
+            { type: 'likert7', construct: PU, code: 'PU2', text: 'J\'ai compris comment le système déterminait quelles recommandations prioriser.' },
+            { type: 'likert7', construct: PU, code: 'PU3', text: "J'ai compris pourquoi certaines recommandations étaient présentées avant d'autres." },
+          ],
+        },
+        {
+          title: 'Partie B — Compréhension factuelle / conceptuelle',
+          subtitle: 'Factual / Conceptual Understanding',
+          instruction: 'Pour chaque question, sélectionnez une seule réponse.',
+          items: [
+            {
+              type: 'choice', construct: FU, code: 'Q1',
+              text: "Sur quels critères le système s'appuie-t-il principalement pour déterminer les recommandations à prioriser ou à présenter ?",
+              options: [
+                { value: 'A', label: "Les KPI sélectionnés par l'opérateur et les poids qui leur sont attribués." },
+                { value: 'B', label: 'Les connaissances des experts métier et les règles prédéfinies.' },
+                { value: 'C', label: "Le KPI sélectionné par l'opérateur et le seuil associé." },
+                { value: 'D', label: "L'ordre défini manuellement par l'opérateur." },
+              ],
+            },
+            {
+              type: 'choice', construct: FU, code: 'Q2',
+              text: "Quelle information fournie par l'opérateur influence le mécanisme de priorisation dans cette fonctionnalité ?",
+              options: [
+                { value: 'A', label: 'Le KPI sélectionné et la valeur seuil associée.' },
+                { value: 'B', label: "L'ordre dans lequel l'opérateur souhaite afficher les recommandations." },
+                { value: 'C', label: "Aucune configuration de KPI ou de seuil n'est nécessaire ; la priorisation repose sur l'expertise métier." },
+                { value: 'D', label: 'Les KPI sélectionnés et les poids qui leur sont attribués.' },
+              ],
+            },
+            {
+              type: 'choice', construct: FU, code: 'Q3',
+              text: "Pourquoi certaines recommandations sont-elles présentées avant d'autres, ou pourquoi certaines recommandations sont-elles présentées plutôt que d'autres ?",
+              options: [
+                { value: 'A', label: 'Parce que le système présente les recommandations de manière aléatoire.' },
+                { value: 'B', label: "Parce que le système tient compte des poids attribués aux KPI sélectionnés par l'opérateur." },
+                { value: 'C', label: "Parce que le système tient compte du seuil défini par l'opérateur pour le KPI sélectionné." },
+                { value: 'D', label: 'Parce que le système applique les connaissances des experts métier et les règles prédéfinies.' },
+              ],
+            },
+          ],
+        },
+      ],
+      compute(a) {
+        return [
+          { code: 'PU_moyenne', label: 'Compréhension perçue (moyenne 1–7)', value: Questionnaire.mean([a.PU1, a.PU2, a.PU3]) },
+        ];
+      },
+    });
+  </script>
+</body>
+</html>

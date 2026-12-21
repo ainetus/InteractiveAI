@@ -31,6 +31,8 @@ type TraceSession = {
   agentChoice?: AgentChoice
   /** How Railway recommendations are presented, chosen by the operator at the start of the session. */
   railwayMode?: RailwayMode
+  /** When the Railway mode (the experimental condition) was chosen, or set for the account. */
+  railwayModeChosenAt?: string
   /**
    * PowerGrid: the decision points the operator went back to, with what each
    * trial led to - as last read from the simulator, which measures them.
@@ -276,6 +278,70 @@ type Decision = {
   human_decision_time_ms: number | null
   /** The operator chose to do nothing rather than apply one of the recommendations. */
   do_nothing: boolean
+  /** Railway: how the operator got to the recommendation they applied. */
+  railway?: RailwayDecision
+}
+
+/**
+ * Railway, one ask-for-help -> apply cycle: counted from the operator's actions
+ * in the recommendations panel (FEEDBACK traces) between the ask and the apply.
+ */
+type RailwayDecision = {
+  /** Title of the applied recommendation */
+  applied_recommendation: string | null
+  /** Its rank in the list on screen, 1 for the first */
+  applied_rank: number | null
+  /** The session's mode (the experimental condition) */
+  mode: string | null
+  /** KPIs chosen when applying, most important first (none in the basic mode) */
+  selected_kpis: string[]
+  /** The applied recommendation's values for the chosen KPIs - all its KPIs when none was chosen */
+  kpi_values: Record<string, unknown>
+  /** Threshold in force when applying (threshold mode), null otherwise */
+  threshold: number | null
+  /** Recommendations whose details were opened, each counted once */
+  recommendations_viewed: number
+  viewed_recommendations: string[]
+  /** KPI added, removed, moved or selected */
+  kpi_changes: number
+  /** Threshold set by the operator (releasing the slider), the automatic reset excluded */
+  threshold_changes: number
+  /** Thumbs down given */
+  rejected_count: number
+}
+
+const KPI_CHANGE_ACTIONS = ['add_kpi', 'remove_kpi', 'move_kpi_up', 'move_kpi_down', 'select_kpi']
+
+function railwayDecision(interactions: StoredTrace[], award: StoredTrace): RailwayDecision {
+  const actions = interactions.map((trace) => asRecord(trace.data))
+  const count = (names: string[]) => actions.filter((data) => names.includes(String(data.action))).length
+  const viewed = [
+    ...new Set(
+      actions
+        .filter((data) => data.action === 'open_recommendation' && typeof data.recommendation === 'string')
+        .map((data) => data.recommendation as string)
+    )
+  ]
+  const data = asRecord(award.data)
+  const experiment = asRecord(data.railway_experiment)
+  const values = asRecord(data.kpis)
+  const selected = Array.isArray(experiment.kpis) ? experiment.kpis.map(String) : []
+  const kpiValues = selected.length
+    ? Object.fromEntries(selected.map((kpi) => [kpi, values[kpi] ?? null]))
+    : Object.fromEntries(Object.entries(values).filter(([key]) => key !== 'best'))
+  return {
+    applied_recommendation: typeof data.title === 'string' ? data.title : null,
+    applied_rank: typeof experiment.chosen_rank === 'number' ? experiment.chosen_rank : null,
+    mode: typeof experiment.mode === 'string' ? experiment.mode : null,
+    selected_kpis: selected,
+    kpi_values: kpiValues,
+    threshold: typeof experiment.threshold === 'number' ? experiment.threshold : null,
+    recommendations_viewed: viewed.length,
+    viewed_recommendations: viewed,
+    kpi_changes: count(KPI_CHANGE_ACTIONS),
+    threshold_changes: count(['set_threshold']),
+    rejected_count: count(['reject_recommendation'])
+  }
 }
 
 type StructuredEvent = StoredTrace & {
@@ -321,10 +387,15 @@ function computeDecisions(interactions: StoredTrace[]): Decision[] {
   const decisions: Decision[] = []
   let askedAt: string | undefined
   let shownAt: string | undefined
+  // The operator's actions in the current cycle
+  let cycle: StoredTrace[] = []
   for (const interaction of interactions) {
     if (interaction.step === 'ASKFORHELP') {
       askedAt = interaction.date
       shownAt = undefined
+      cycle = []
+    } else if (interaction.step === 'FEEDBACK' && askedAt) {
+      cycle.push(interaction)
     } else if (interaction.step === 'RECOMMENDATIONS' && askedAt) {
       shownAt = interaction.date
     } else if (interaction.step === 'AWARD' && askedAt) {
@@ -335,10 +406,12 @@ function computeDecisions(interactions: StoredTrace[]): Decision[] {
         applied_at: interaction.date,
         decision_time_ms: appliedTime - new Date(askedAt).getTime(),
         human_decision_time_ms: shownAt ? appliedTime - new Date(shownAt).getTime() : null,
-        do_nothing: asRecord(interaction.data).do_nothing === true
+        do_nothing: asRecord(interaction.data).do_nothing === true,
+        ...(interaction.use_case === 'Railway' && { railway: railwayDecision(cycle, interaction) })
       })
       askedAt = undefined
       shownAt = undefined
+      cycle = []
     }
   }
   return decisions
@@ -525,7 +598,66 @@ function feedbackLabel(data: unknown): string {
   if (action === 'confirm_recommendation') return '<span style="color:#059669">&#10003; Confirmed</span> — ' + escapeHtml(rec)
   if (action === 'downvote_recommendation') return '<span style="color:#dc2626">&#10007; Downvoted</span> — ' + escapeHtml(rec)
   if (action === 'dismiss_kpi') return '<span style="color:#6b7280">Dismissed KPI</span>'
+  const railway = railwayFeedbackLabel(action, d, rec)
+  if (railway) return railway
   return escapeHtml(action) + (rec ? ' — ' + escapeHtml(rec) : '')
+}
+
+/** Railway's recommendations panel: what the operator did, in a line */
+function railwayFeedbackLabel(action: string, d: Record<string, unknown>, rec: string): string {
+  const v = (value: unknown) => escapeHtml(safeValue(value))
+  const rank = d.rank ? ' (rank ' + v(d.rank) + ')' : ''
+  const exp = asRecord(d.railway_experiment)
+  const kpis = Array.isArray(exp.kpis) && exp.kpis.length ? ' &rarr; KPIs: ' + exp.kpis.map(v).join(' &gt; ') : ''
+  const grey = (text: string) => '<span style="color:#6b7280">' + text + '</span>'
+  switch (action) {
+    case 'open_recommendation':
+      return '&#128065; Opened — ' + escapeHtml(rec) + rank
+    case 'close_recommendation':
+      return grey('Closed — ' + escapeHtml(rec) + rank)
+    case 'reject_recommendation':
+      return '<span style="color:#dc2626">&#128078; Rejected</span> — ' + escapeHtml(rec) + rank
+    case 'restore_rejected_recommendations':
+      return 'Restored rejected recommendations: ' + (Array.isArray(d.recommendations) ? d.recommendations.map(v).join(', ') : '')
+    case 'add_kpi':
+      return 'Added KPI <b>' + v(d.kpi) + '</b>' + kpis
+    case 'remove_kpi':
+      return 'Removed KPI <b>' + v(d.kpi) + '</b>' + (kpis || ' &rarr; no KPI left')
+    case 'move_kpi_up':
+    case 'move_kpi_down':
+      return 'Moved KPI <b>' + v(d.kpi) + '</b> ' + (action === 'move_kpi_up' ? 'up' : 'down') + kpis
+    case 'select_kpi':
+      return 'Selected KPI <b>' + v(d.kpi) + '</b>' + (d.previous_kpi ? ' (was ' + v(d.previous_kpi) + ')' : '')
+    case 'set_threshold':
+      return 'Threshold set to <b>' + v(d.threshold) + '</b>' + (d.previous_threshold != null ? ' (was ' + v(d.previous_threshold) + ')' : '')
+    case 'no_recommendation_under_threshold':
+      return '<span style="color:#d97706">No recommendation under the threshold ' + v(exp.threshold) + '</span>'
+    case 'reset_threshold':
+      return 'Threshold reset to the maximum <b>' + v(d.threshold) + '</b>'
+    case 'cancel_apply':
+      return grey('Cancelled applying — ' + escapeHtml(rec) + rank)
+  }
+  return ''
+}
+
+/** Railway: how the operator got to the recommendation they applied, in a few lines */
+function railwayDecisionHtml(railway: RailwayDecision, prefix: string): string {
+  const v = (value: unknown) => escapeHtml(safeValue(value))
+  const line = (text: string) => '<div style="font-size:13px">' + prefix + text + '</div>'
+  const values = Object.entries(railway.kpi_values).map(([kpi, value]) => v(kpi) + ' = <b>' + v(value) + '</b>')
+  let html = line(
+    '&#10003; Applied: <b>' + v(railway.applied_recommendation) + '</b>' +
+      (railway.applied_rank ? ' (rank ' + v(railway.applied_rank) + ')' : '')
+  )
+  if (values.length) html += line('KPI values' + (railway.selected_kpis.length ? '' : ' (no KPI chosen)') + ': ' + values.join(', '))
+  if (railway.threshold !== null) html += line('Threshold when applying: <b>' + v(railway.threshold) + '</b>')
+  html += line(
+    'Recommendations viewed: <b>' + railway.recommendations_viewed + '</b>' +
+      ' &middot; KPI changes: <b>' + railway.kpi_changes + '</b>' +
+      ' &middot; Threshold changes: <b>' + railway.threshold_changes + '</b>' +
+      ' &middot; Rejected: <b>' + railway.rejected_count + '</b>'
+  )
+  return html
 }
 
 function rewindLabel(data: unknown): string {
@@ -794,7 +926,12 @@ function buildHtmlSummary(
   html += '<button type="button" class="copy-btn" data-copy="' + escapeHtml(session.sessionId) + '" onclick="copyValue(this)" title="Copy the session id">Copy</button></div>'
   html += '<div style="color:#6b7280;font-size:13px;margin-top:4px">' + formatTime(session.startedAt) + ' &rarr; ' + formatTime(endedAt) + '</div>'
   if (session.agentChoice) html += '<div style="color:#6b7280;font-size:13px;margin-top:4px">Agents: <b>' + escapeHtml(session.agentChoice.names.join(' + ')) + '</b></div>'
-  if (session.railwayMode) html += '<div style="color:#6b7280;font-size:13px;margin-top:4px">Railway mode: <b>' + escapeHtml(session.railwayMode) + '</b></div>'
+  if (session.railwayMode) {
+    const conditionTime = session.railwayModeChosenAt
+      ? ' &middot; time in this condition: <b>' + formatMs(new Date(endedAt).getTime() - new Date(session.railwayModeChosenAt).getTime()) + '</b>'
+      : ''
+    html += '<div style="color:#6b7280;font-size:13px;margin-top:4px">Railway mode: <b>' + escapeHtml(session.railwayMode) + '</b>' + conditionTime + '</div>'
+  }
   html += '</div>'
 
   // KPIs
@@ -846,6 +983,7 @@ function buildHtmlSummary(
         if (decision.human_decision_time_ms !== null) {
           html += '<div style="font-size:13px">' + prefix + '&#128100; Human Response Time: <b>' + formatMs(decision.human_decision_time_ms) + '</b></div>'
         }
+        if (decision.railway) html += railwayDecisionHtml(decision.railway, prefix)
       }
     } else {
       html += '<div class="no-solution" style="margin-top:8px">No solution selected</div>'
@@ -988,6 +1126,7 @@ export function sessionRailwayMode(): RailwayMode | undefined {
 export function setSessionRailwayMode(mode: RailwayMode) {
   const session = loadSession() ?? createSession()
   session.railwayMode = mode
+  session.railwayModeChosenAt = new Date().toISOString()
   saveSession(session)
 }
 
@@ -1166,6 +1305,13 @@ export function exportTraceSession(format: ExportFormat = 'json', options: Expor
       endedAt,
       ...(session.agentChoice && { agents: session.agentChoice.names }),
       ...(session.railwayMode && { railwayMode: session.railwayMode }),
+      ...(session.railwayModeChosenAt && {
+        railwayCondition: {
+          mode: session.railwayMode,
+          chosen_at: session.railwayModeChosenAt,
+          time_ms: new Date(endedAt).getTime() - new Date(session.railwayModeChosenAt).getTime()
+        }
+      }),
       ...(session.powergridTrials?.decisions.length && { trials: session.powergridTrials }),
       kpis,
       traces: structured

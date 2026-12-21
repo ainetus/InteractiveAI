@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TAM3</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main id="app"></main>
+  <script src="assets/questionnaire.js"></script>
+  <script>
+    const L = (code, construct, text) => ({ type: 'likert7', code, construct, text, showCode: false });
+
+    const PU  = 'Utilité perçue (PU)';
+    const PEU = "Facilité d'utilisation perçue (PEOU)";
+    const BI  = "Intention d'usage (BI)";
+
+    Questionnaire.render({
+      id: 'tam3',
+      title: 'TAM3 — Acceptation de la technologie',
+      subtitle: "Pour chaque affirmation, indiquez votre degré d'accord (1 = pas du tout d'accord, 7 = tout à fait d'accord).",
+      sections: [
+        {
+          title: 'Utilité perçue',
+          subtitle: 'Perceived Usefulness',
+          items: [
+            L('PU1', PU, 'Utiliser le système améliore ma performance dans mon travail.'),
+            L('PU2', PU, "L'utilisation du système dans mon travail augmente ma productivité."),
+            L('PU3', PU, 'Utiliser le système améliore mon efficacité dans mon travail.'),
+            L('PU4', PU, 'Je trouve que le système est utile dans mon travail.'),
+          ],
+        },
+        {
+          title: "Facilité d'utilisation perçue",
+          subtitle: 'Perceived Ease of Use',
+          // Ordre et numérotation repris du document Word (items 5, 8, 7, 6 du TAM3)
+          items: [
+            L('PEOU1', PEU, 'Mon interaction avec le système est claire et compréhensible.'),
+            L('PEOU4', PEU, "Je trouve facile d'obtenir du système ce que je veux qu'il fasse."),
+            L('PEOU3', PEU, 'Je trouve que le système est facile à utiliser.'),
+            L('PEOU2', PEU, "Interagir avec le système ne nécessite pas beaucoup d'effort mental de ma part."),
+          ],
+        },
+        {
+          title: "Intention d'usage",
+          subtitle: 'Behavioral Intention',
+          items: [
+            L('BI1', BI, "En supposant que j'ai accès au système, j'ai l'intention de l'utiliser."),
+            L('BI2', BI, "Étant donné que j'ai eu accès au système, je prédis que je vais l'utiliser."),
+            L('BI3', BI, "Je prévois d'utiliser le système dans les 6 mois à venir."),
+          ],
+        },
+      ],
+      compute(a) {
+        const m = Questionnaire.mean;
+        return [
+          { code: 'PU_moyenne',   label: 'Utilité perçue (moyenne 1–7)',               value: m([a.PU1, a.PU2, a.PU3, a.PU4]) },
+          { code: 'PEOU_moyenne', label: "Facilité d'utilisation perçue (moyenne 1–7)", value: m([a.PEOU1, a.PEOU2, a.PEOU3, a.PEOU4]) },
+          { code: 'BI_moyenne',   label: "Intention d'usage (moyenne 1–7)",            value: m([a.BI1, a.BI2, a.BI3]) },
+        ];
+      },
+    });
+  </script>
+</body>
+</html>

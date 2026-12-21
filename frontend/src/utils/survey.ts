@@ -5,7 +5,9 @@
  * vendored in `public/surveys/` (taken from the hmisurveys repository). The
  * chain is opened with the identity the platform already knows, so the operator
  * never types it: the trace session id becomes the survey's Participant ID, and
- * the use case they were working on becomes its Condition ID.
+ * the use case they were working on becomes its Condition ID, and the
+ * language chosen at login picks the questionnaires' language when the use
+ * case has them in several.
  *
  * Backed by localStorage because `logout()` wipes the Pinia stores just before
  * the survey route is entered, and because reloading /survey must not lose the
@@ -24,6 +26,8 @@ export type PendingSurvey = {
   sessionId: string
   /** Use case the operator was on -> Condition ID. */
   useCase: Entity | typeof UNKNOWN_USE_CASE
+  /** Language chosen at login (`en`, `fr`); older requests may have none */
+  lang?: string
   requestedAt: string
 }
 
@@ -65,7 +69,8 @@ export function clearPendingSurvey(): void {
 export function surveyUrl(survey: PendingSurvey): string {
   const params = new URLSearchParams({
     participant: survey.sessionId,
-    condition: survey.useCase
+    condition: survey.useCase,
+    ...(survey.lang && { lang: survey.lang })
   })
   return `${import.meta.env.BASE_URL}surveys/surveychainer.html?${params}`
 }

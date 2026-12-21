@@ -33,6 +33,7 @@
   "railway.journey.select_kpi_hint": "Choisissez un KPI ci-dessus pour afficher les recommandations.",
   "railway.journey.threshold": "Seuil",
   "railway.journey.threshold_hint": "Seules les recommandations dont « {kpi} » ne dépasse pas cette valeur sont proposées.",
+  "railway.journey.threshold_pending": "Choisissez un seuil pour recevoir les recommandations.",
   "railway.journey.loading": "Calcul des recommandations…",
   "railway.journey.empty": "Aucune recommandation pour cet événement.",
   "railway.journey.expert_choice": "Choix de l'expert",

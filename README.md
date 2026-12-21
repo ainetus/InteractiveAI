@@ -261,6 +261,7 @@ Some examples of credentials:
 | `admin`          | `test`   |
 | `powergrid_user` | `test`   |
 | `railway_user`   | `test`   |
+| `railway_training`| `test`   |
 | `atm_user`       | `test`   |
 
 

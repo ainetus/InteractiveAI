@@ -97,7 +97,9 @@
     const surveyParams = new URLSearchParams(window.location.search);
     const prefill = {
         id: (surveyParams.get("participant") || "").trim(),
-        condition: (surveyParams.get("condition") || "").trim()
+        condition: (surveyParams.get("condition") || "").trim(),
+        // The language the operator chose at login, used when the chain has it
+        lang: (surveyParams.get("lang") || "").trim().slice(0, 2)
     };
     const autofilled = !!(prefill.id && prefill.condition);
 
@@ -134,6 +136,24 @@
                 { name: "Perceived Decision Novelty (Power Grid)", url: "./ai4realnet/social-technical-decision-quality/perceived-decision-novelty-power-grid.html" },
                 { name: "Reflection on Operator Deskilling (Power Grid)", url: "./ai4realnet/long-term-consequences/reflection-on-operator-deskilling-power-grid.html" },
                 { name: "Predicted Long-Term Adoption", url: "./ai4realnet/long-term-consequences/predicted-long-term-adoption.html" }
+            ]
+        },
+        // Railway experiments: the team's own questionnaires (railway/; French as
+        // received, English in the *-en.html pages), in the language the operator
+        // picks. The task's workload first, while it is fresh; general attitudes
+        // towards AI, which do not depend on the session, last.
+        Railway: {
+            fr: [
+                { name: "NASA-TLX — Charge de travail", url: "./railway/nasa-tlx.html" },
+                { name: "Compréhension du système", url: "./railway/comprehension.html" },
+                { name: "TAM3 — Acceptation de la technologie", url: "./railway/tam3.html" },
+                { name: "Attitudes envers l'IA (GAAIS)", url: "./railway/gaais.html" }
+            ],
+            en: [
+                { name: "NASA-TLX — Workload", url: "./railway/nasa-tlx-en.html" },
+                { name: "System understanding", url: "./railway/comprehension-en.html" },
+                { name: "TAM3 — Technology acceptance", url: "./railway/tam3-en.html" },
+                { name: "Attitudes towards AI (GAAIS)", url: "./railway/gaais-en.html" }
             ]
         }
     };
@@ -187,10 +207,14 @@
         document.getElementById("downloadBtn").textContent = text.finish;
     }
 
-    /** Several languages: ask first (in all of them), then show Start. */
+    /** Several languages: the login's one if the chain has it, else ask first (in all of them), then show Start. */
     function setUpLanguage() {
         if (languages.length === 1) {
             useLanguage(languages[0]);
+            return;
+        }
+        if (languages.includes(prefill.lang)) {
+            useLanguage(prefill.lang);
             return;
         }
         document.querySelector("#part1 h1").textContent = languages.map((l) => TEXT[l].title).join(" / ");

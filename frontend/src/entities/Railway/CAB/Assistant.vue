@@ -1,6 +1,7 @@
 <template>
   <section class="cab-panel">
-    <ModeChoice v-if="!mode" @choose="onModeChoice" />
+    <!-- After the consent question asked at login, never on top of it -->
+    <ModeChoice v-if="!mode && !consentPending" @choose="onModeChoice" />
     <Default>
       <template #title>
         <template v-if="appStore.tab.assistant === 2 && open">
@@ -115,13 +116,17 @@
             }}
           </p>
           <template v-else-if="mode === 'kpi-threshold' && kpi && range">
-            <div class="railway-journey-threshold">
+            <!-- Greyed, cursor in the middle, until the operator sets it: the
+                 recommendations only come once a threshold is chosen -->
+            <div class="railway-journey-threshold" :class="{ pending: thresholdPending }">
               <div class="railway-journey-threshold-value">
                 <label for="railway-threshold">
                   {{ $t('railway.journey.threshold') }}
                 </label>
-                <strong>≤ {{ formatThreshold(kpi, thresholdDraft) }}</strong>
+                <strong v-if="!thresholdPending">≤ {{ formatThreshold(kpi, thresholdDraft) }}</strong>
               </div>
+              <!-- pointerup too: clicking the cursor where it already is fires
+                   no change, and must still count as a choice -->
               <input
                 id="railway-threshold"
                 v-model.number="thresholdDraft"
@@ -129,7 +134,8 @@
                 :min="range.min"
                 :max="range.max"
                 step="1"
-                @change="commitThreshold" />
+                @change="commitThreshold"
+                @pointerup="commitThreshold" />
             </div>
             <p class="railway-journey-hint">
               {{ $t('railway.journey.threshold_hint', { kpi: $t(`Railway.kpis.${kpi}`) }) }}
@@ -140,6 +146,10 @@
         <div v-if="mode !== 'basic' && !kpi" class="railway-journey-empty">
           <Target :size="28" />
           <p>{{ $t('railway.journey.select_kpi_hint') }}</p>
+        </div>
+        <div v-else-if="thresholdPending" class="railway-journey-empty">
+          <SlidersHorizontal :size="28" />
+          <p>{{ $t('railway.journey.threshold_pending') }}</p>
         </div>
         <div v-else-if="loading" class="railway-journey-empty">
           <p>{{ $t('railway.journey.loading') }}</p>
@@ -245,6 +255,7 @@ import {
   Info,
   Lightbulb,
   RotateCcw,
+  SlidersHorizontal,
   Star,
   Target,
   ThumbsDown,
@@ -260,11 +271,14 @@ import Default from '@/components/organisms/CAB/Assistant.vue'
 import Event from '@/components/organisms/CAB/Assistant/Event.vue'
 import { applyRecommendation } from '@/entities/Railway/api'
 import ModeChoice from '@/entities/Railway/CAB/ModeChoice.vue'
+import { sessionAction, sessionModeChosen } from '@/entities/Railway/sessionEvents'
 import { currentLanguage } from '@/plugins/i18n'
 import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
 import { useCardsStore } from '@/stores/cards'
 import { useServicesStore } from '@/stores/services'
 import type { Recommendation } from '@/types/services'
+import { consentPending } from '@/utils/consent'
 import {
   type RailwayMode as Mode,
   recordTraceForSession,
@@ -300,6 +314,17 @@ const cardsStore = useCardsStore()
 const servicesStore = useServicesStore()
 const appStore = useAppStore()
 
+/**
+ * Accounts whose sessions run in a set mode, without the choice popup, by login
+ * (in lower case, as Keycloak gives it). railway_training is a lighter version
+ * for training: KPI mode, no threshold. (The mock simulator also gives it only
+ * part of the scenarios, see SCENARIOS_BY_USER in railway_mock_simulator.py.)
+ */
+const FIXED_MODE_BY_USER: Record<string, Mode> = {
+  railway_training: 'kpi'
+}
+
+const authStore = useAuthStore()
 const mode = ref<Mode | undefined>(sessionRailwayMode())
 /** Whether the recommendations of the selected event are open */
 const open = ref(false)
@@ -307,7 +332,12 @@ const open = ref(false)
 function onModeChoice(choice: Mode) {
   setSessionRailwayMode(choice)
   mode.value = choice
+  // The simulator's incidents wait for this choice
+  sessionModeChosen()
 }
+
+const fixedMode = FIXED_MODE_BY_USER[authStore.user?.userData.login.toLowerCase() ?? '']
+if (!mode.value && fixedMode) onModeChoice(fixedMode)
 
 /** Every recommendation of the event, to bound the threshold to the values it can take */
 const all = ref<Recommendation<'Railway'>[]>([])
@@ -339,6 +369,11 @@ const range = computed(() => {
   const values = all.value.map((recommendation) => kpiValue(recommendation, kpi.value!))
   return { min: Math.min(...values), max: Math.max(...values) }
 })
+
+/** Threshold mode: a KPI is chosen, but not its threshold yet - no recommendation until then */
+const thresholdPending = computed(
+  () => mode.value === 'kpi-threshold' && !!kpi.value && threshold.value === undefined
+)
 
 watch(
   () => appStore._card,
@@ -418,9 +453,28 @@ function experimentRecord() {
   }
 }
 
+/**
+ * Records one of the operator's actions in the recommendations panel, with the
+ * KPIs and threshold in force once it is done (session export only).
+ */
+function recordAction(action: string, data: Record<string, unknown> = {}) {
+  recordTraceForSession({
+    use_case: 'Railway',
+    step: 'FEEDBACK',
+    date: new Date().toISOString(),
+    data: { action, ...data, railway_experiment: experimentRecord() }
+  })
+}
+
+/** Rank of a recommendation in the list on screen, 1 for the first; 0 when not shown */
+function rankOf(recommendation: Recommendation<'Railway'>) {
+  return visible.value.findIndex((item) => item.title === recommendation.title) + 1
+}
+
 async function startJourney() {
   if (!mode.value) return
   const card = appStore.card('Railway')!
+  sessionAction('ask_help', card)
   priorities.value = []
   threshold.value = undefined
   rejected.value = []
@@ -451,7 +505,7 @@ async function startJourney() {
 }
 
 async function fetchRecommendations() {
-  if (!mode.value || (mode.value !== 'basic' && !kpi.value)) return
+  if (!mode.value || (mode.value !== 'basic' && !kpi.value) || thresholdPending.value) return
   const id = ++request
   loading.value = true
   // Titles and descriptions come in the language being displayed
@@ -476,7 +530,10 @@ async function fetchRecommendations() {
   if (selected.value && !visible.value.some((recommendation) => recommendation.title === selected.value!.title))
     selected.value = undefined
   if (!recommendations.value.length) {
-    if (mode.value === 'kpi-threshold') noRecommendation.value = true
+    if (mode.value === 'kpi-threshold') {
+      noRecommendation.value = true
+      recordAction('no_recommendation_under_threshold')
+    }
     return
   }
   shownAt.value = new Date().toISOString()
@@ -493,8 +550,10 @@ async function fetchRecommendations() {
 
 /** KPI mode: adds a KPI as the least important one, or takes it out */
 function toggleKpi(id: Kpi) {
-  if (priorities.value.includes(id)) priorities.value = priorities.value.filter((item) => item !== id)
+  const removed = priorities.value.includes(id)
+  if (removed) priorities.value = priorities.value.filter((item) => item !== id)
   else priorities.value = [...priorities.value, id]
+  recordAction(removed ? 'remove_kpi' : 'add_kpi', { kpi: id })
   if (priorities.value.length) fetchRecommendations()
   else {
     // Nothing to sort on any more: back to asking for a KPI
@@ -512,49 +571,78 @@ function moveKpi(index: number, direction: -1 | 1) {
   const order = [...priorities.value]
   ;[order[index], order[target]] = [order[target], order[index]]
   priorities.value = order
+  recordAction(direction < 0 ? 'move_kpi_up' : 'move_kpi_down', { kpi: order[target] })
   fetchRecommendations()
 }
 
 /** Threshold mode: the one KPI the threshold applies to */
 function selectKpi(id: Kpi) {
   if (kpi.value === id) return
+  const previous = kpi.value ?? null
   priorities.value = [id]
-  if (mode.value === 'kpi-threshold') {
-    // Starts with every recommendation allowed; lowering it is the operator's choice
-    threshold.value = range.value?.max
-    thresholdDraft.value = range.value?.max ?? 0
+  recordAction('select_kpi', { kpi: id, previous_kpi: previous })
+  if (mode.value !== 'kpi-threshold') return fetchRecommendations()
+  // The operator has to set the threshold before getting any recommendation, so
+  // that they pay attention to it: none until then
+  threshold.value = undefined
+  ++request
+  loading.value = false
+  recommendations.value = []
+  selected.value = undefined
+  prepareThreshold()
+}
+
+/**
+ * Threshold mode, KPI chosen: puts the cursor in the middle of the KPI's values.
+ * A single value leaves nothing to choose (a message says so): every
+ * recommendation passes, and they are asked for straight away.
+ */
+function prepareThreshold() {
+  if (!thresholdPending.value || !range.value) return
+  const { min, max } = range.value
+  if (min === max) {
+    threshold.value = max
+    fetchRecommendations()
+  } else {
+    thresholdDraft.value = Math.round((min + max) / 2)
   }
-  fetchRecommendations()
 }
+// The values may arrive after the KPI was chosen
+watch(range, prepareThreshold)
 
+/** The slider was let go on a value: asks again, unless it is the threshold already in use */
 function commitThreshold() {
+  if (threshold.value === thresholdDraft.value) return
+  const previous = threshold.value ?? null
   threshold.value = thresholdDraft.value
+  recordAction('set_threshold', { threshold: threshold.value, previous_threshold: previous })
   fetchRecommendations()
 }
 
+/** No recommendation under the threshold: back to every recommendation allowed */
 function resetThreshold() {
   noRecommendation.value = false
-  thresholdDraft.value = range.value?.max ?? 0
-  commitThreshold()
+  const previous = threshold.value ?? null
+  threshold.value = thresholdDraft.value = range.value?.max ?? 0
+  recordAction('reset_threshold', { threshold: threshold.value, previous_threshold: previous })
+  fetchRecommendations()
 }
 
+/** Opens a recommendation's details, or closes them when it is already open */
 function select(recommendation: Recommendation<'Railway'>) {
-  selected.value = selected.value?.title === recommendation.title ? undefined : recommendation
+  const closing = selected.value?.title === recommendation.title
+  selected.value = closing ? undefined : recommendation
+  recordAction(closing ? 'close_recommendation' : 'open_recommendation', {
+    recommendation: recommendation.title,
+    rank: rankOf(recommendation)
+  })
 }
 
 function reject(recommendation: Recommendation<'Railway'>) {
+  const rank = rankOf(recommendation)
   rejected.value.push(recommendation.title)
   if (selected.value?.title === recommendation.title) selected.value = undefined
-  recordTraceForSession({
-    use_case: 'Railway',
-    step: 'FEEDBACK',
-    date: new Date().toISOString(),
-    data: {
-      action: 'reject_recommendation',
-      recommendation: recommendation.title,
-      railway_experiment: experimentRecord()
-    }
-  })
+  recordAction('reject_recommendation', { recommendation: recommendation.title, rank })
 }
 
 /** Brings back every recommendation rejected for this event */
@@ -574,6 +662,8 @@ function restoreRejected() {
 
 async function onConfirm(success: boolean) {
   confirming.value = false
+  if (!success && selected.value)
+    recordAction('cancel_apply', { recommendation: selected.value.title, rank: rankOf(selected.value) })
   if (!success || !selected.value || !open.value) return
   const card = appStore.card('Railway')!
   const recommendation = selected.value
@@ -606,6 +696,7 @@ async function onConfirm(success: boolean) {
     // http plugin already shows an error modal — stay here so the operator can retry
     return
   }
+  sessionAction('apply', card)
   cardsStore.resolveCriticality(card)
   open.value = false
   appStore.tab.assistant = 0
@@ -733,6 +824,12 @@ async function onConfirm(success: boolean) {
       width: 100%;
       margin: 0;
       accent-color: var(--color-primary);
+    }
+    // Not set yet: greyed, but still the thing to act on
+    &.pending input {
+      accent-color: var(--color-grey-400, #9ca3af);
+      filter: grayscale(1);
+      opacity: 0.6;
     }
     &-value {
       display: flex;

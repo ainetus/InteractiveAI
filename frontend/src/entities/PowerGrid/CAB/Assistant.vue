@@ -1,6 +1,7 @@
 <template>
   <section class="cab-panel">
-    <AgentChoice v-if="choosingAgents" :agents @choose="onAgentChoice" />
+    <!-- After the consent question asked at login, never on top of it -->
+    <AgentChoice v-if="choosingAgents && !consentPending" :agents @choose="onAgentChoice" />
     <Default>
       <template #title>
         <template v-if="appStore.tab.assistant === 2">
@@ -111,6 +112,7 @@ import { useCardsStore } from '@/stores/cards'
 import { useServicesStore } from '@/stores/services'
 import type { Entity } from '@/types/entities'
 import type { Agent, Recommendation } from '@/types/services'
+import { consentPending } from '@/utils/consent'
 import {
   type AgentChoice as SessionAgentChoice,
   recordTraceForSession,

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TAM3</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main id="app"></main>
+  <script src="assets/questionnaire.js"></script>
+  <script>
+    // TAM3 (Venkatesh & Bala, 2008) — original English items; same codes as the French version
+    const L = (code, construct, text) => ({ type: 'likert7', code, construct, text, showCode: false });
+
+    const PU  = 'Perceived usefulness (PU)';
+    const PEU = 'Perceived ease of use (PEOU)';
+    const BI  = 'Behavioral intention (BI)';
+
+    Questionnaire.render({
+      id: 'tam3',
+      title: 'TAM3 — Technology acceptance',
+      subtitle: 'For each statement, indicate how much you agree (1 = strongly disagree, 7 = strongly agree).',
+      sections: [
+        {
+          title: 'Perceived usefulness',
+          subtitle: 'Perceived Usefulness',
+          items: [
+            L('PU1', PU, 'Using the system improves my performance in my job.'),
+            L('PU2', PU, 'Using the system in my job increases my productivity.'),
+            L('PU3', PU, 'Using the system enhances my effectiveness in my job.'),
+            L('PU4', PU, 'I find the system to be useful in my job.'),
+          ],
+        },
+        {
+          title: 'Perceived ease of use',
+          subtitle: 'Perceived Ease of Use',
+          // Same order as the French version
+          items: [
+            L('PEOU1', PEU, 'My interaction with the system is clear and understandable.'),
+            L('PEOU4', PEU, 'I find it easy to get the system to do what I want it to do.'),
+            L('PEOU3', PEU, 'I find the system to be easy to use.'),
+            L('PEOU2', PEU, 'Interacting with the system does not require a lot of my mental effort.'),
+          ],
+        },
+        {
+          title: 'Behavioral intention',
+          subtitle: 'Behavioral Intention',
+          items: [
+            L('BI1', BI, 'Assuming I had access to the system, I intend to use it.'),
+            L('BI2', BI, 'Given that I had access to the system, I predict that I would use it.'),
+            L('BI3', BI, 'I plan to use the system in the next 6 months.'),
+          ],
+        },
+      ],
+      compute(a) {
+        const m = Questionnaire.mean;
+        return [
+          { code: 'PU_moyenne',   label: 'Perceived usefulness (mean 1–7)',  value: m([a.PU1, a.PU2, a.PU3, a.PU4]) },
+          { code: 'PEOU_moyenne', label: 'Perceived ease of use (mean 1–7)', value: m([a.PEOU1, a.PEOU2, a.PEOU3, a.PEOU4]) },
+          { code: 'BI_moyenne',   label: 'Behavioral intention (mean 1–7)',  value: m([a.BI1, a.BI2, a.BI3]) },
+        ];
+      },
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NASA-TLX</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main id="app"></main>
+  <script src="assets/questionnaire.js"></script>
+  <script>
+    // NASA-TLX dimensions (Hart & Staveland, 1988) — rating scale definitions
+    // Same codes as the French version, so answers can be pooled
+    const DIMS = [
+      { code: 'MD', title: 'Mental demand', low: 'Low', high: 'High',
+        text: 'How much mental and perceptual activity was required (e.g. thinking, deciding, calculating, remembering, looking, searching, etc.)? Was the task easy or demanding, simple or complex, exacting or forgiving?' },
+      { code: 'PD', title: 'Physical demand', low: 'Low', high: 'High',
+        text: 'How much physical activity was required (e.g. pushing, pulling, turning, controlling, activating, etc.)? Was the task easy or demanding, slow or brisk, slack or strenuous, restful or laborious?' },
+      { code: 'TD', title: 'Temporal demand', low: 'Low', high: 'High',
+        text: 'How much time pressure did you feel due to the rate or pace at which the tasks or task elements occurred? Was the pace slow and leisurely or rapid and frantic?' },
+      { code: 'OP', title: 'Performance', low: 'Good', high: 'Poor',
+        text: 'How successful do you think you were in accomplishing the goals of the task? How satisfied were you with your performance in accomplishing these goals?' },
+      { code: 'EF', title: 'Effort', low: 'Low', high: 'High',
+        text: 'How hard did you have to work (mentally and physically) to accomplish your level of performance?' },
+      { code: 'FR', title: 'Frustration', low: 'Low', high: 'High',
+        text: 'During the task, how insecure, discouraged, irritated, stressed and annoyed versus secure, gratified, content, relaxed and complacent did you feel?' },
+    ];
+
+    // 15 pairwise comparisons
+    const PAIRS = [];
+    for (let i = 0; i < DIMS.length; i++)
+      for (let j = i + 1; j < DIMS.length; j++)
+        PAIRS.push([DIMS[i], DIMS[j]]);
+
+    Questionnaire.render({
+      id: 'nasa-tlx',
+      title: 'NASA-TLX — Workload',
+      subtitle: 'Rate the task you have just performed.',
+      sections: [
+        {
+          title: 'Part 1 — Rating the dimensions',
+          instruction: 'For each dimension, move the cursor to the point that best matches how you felt during the task. Each scale goes from 0 to 100 in steps of 5.',
+          items: DIMS.map(d => ({
+            type: 'slider', code: d.code, construct: d.title, title: d.title,
+            text: d.text, low: d.low, high: d.high, showCode: false,
+          })),
+        },
+        {
+          title: 'Part 2 — Pairwise comparisons',
+          instruction: 'For each pair, choose the dimension that contributed more to the workload of the task you have just performed.',
+          items: PAIRS.map(([a, b]) => ({
+            type: 'pair', code: 'P_' + a.code + '_' + b.code, construct: 'Weighting',
+            a: { value: a.code, label: a.title }, b: { value: b.code, label: b.title },
+          })),
+        },
+      ],
+      compute(ans) {
+        const weights = Object.fromEntries(DIMS.map(d => [d.code, 0]));
+        PAIRS.forEach(([a, b]) => { const w = ans['P_' + a.code + '_' + b.code]; if (w) weights[w] += 1; });
+        const raw = Questionnaire.mean(DIMS.map(d => ans[d.code]));
+        const weighted = Math.round(DIMS.reduce((s, d) => s + ans[d.code] * weights[d.code], 0) / 15 * 100) / 100;
+        return [
+          ...DIMS.map(d => ({ code: 'W_' + d.code, label: 'Weight — ' + d.title, value: weights[d.code] })),
+          { code: 'RTLX', label: 'Raw score (Raw TLX, 0–100)', value: raw },
+          { code: 'WWL',  label: 'Weighted score (0–100)',     value: weighted },
+        ];
+      },
+    });
+  </script>
+</body>
+</html>
